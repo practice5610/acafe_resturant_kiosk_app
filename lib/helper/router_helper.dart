@@ -18,6 +18,7 @@ import 'package:acafe_customer/features/kiosk/screens/kiosk_checkout_name_screen
 import 'package:acafe_customer/features/kiosk/screens/kiosk_checkout_email_screen.dart';
 import 'package:acafe_customer/features/kiosk/screens/kiosk_confirm_screen.dart';
 import 'package:acafe_customer/features/kiosk/screens/kiosk_payment_screen.dart';
+import 'package:acafe_customer/features/kiosk/domain/kiosk_place_order.dart' show KioskPlaceResult;
 // Kiosk success/QR screen disabled — route redirects to the menu instead.
 // import 'package:acafe_customer/features/kiosk/screens/kiosk_success_screen.dart';
 import 'package:acafe_customer/features/kiosk/screens/kiosk_language_screen.dart';
@@ -118,6 +119,13 @@ class RouterHelper {
   static String getKioskCheckoutEmailRoute({RouteAction? action}) => _navigateRoute(kioskCheckoutEmailScreen, route: action);
   static String getKioskConfirmRoute({RouteAction? action}) => _navigateRoute(kioskConfirmScreen, route: action);
   static String getKioskPaymentRoute({RouteAction? action}) => _navigateRoute(kioskPaymentScreen, route: action);
+
+  /// Opens the MagicPay terminal step for [amount] and resolves with the placed
+  /// order when the card was charged and the order posted, or null when the
+  /// customer stopped (nothing placed). The amount rides as route `extra`, not
+  /// in the URL. Only called for a device with `magicPayEnabled`.
+  static Future<KioskPlaceResult?> openKioskPayment(BuildContext context, {required double amount}) =>
+      context.push<KioskPlaceResult>(kioskPaymentScreen, extra: amount);
   static String getKioskSuccessRoute({RouteAction? action}) => _navigateRoute(kioskSuccessScreen, route: action);
   static String getKioskManagerDashboardRoute({RouteAction? action}) => _navigateRoute(kioskManagerDashboardScreen, route: action);
   static String getKioskManagerSalesOverviewRoute({RouteAction? action}) => _navigateRoute(kioskManagerSalesOverviewScreen, route: action);
@@ -289,7 +297,7 @@ class RouterHelper {
       GoRoute(path: kioskCheckoutScreen, pageBuilder: (context, state) => _kioskFlowPage(state, _routeHandler(context, path: _getPath(state), const KioskCheckoutNameScreen()))),
       GoRoute(path: kioskCheckoutEmailScreen, pageBuilder: (context, state) => _kioskStepPage(state, _routeHandler(context, path: _getPath(state), const KioskCheckoutEmailScreen()))),
       GoRoute(path: kioskConfirmScreen, pageBuilder: (context, state) => _kioskStepPage(state, _routeHandler(context, path: _getPath(state), const KioskConfirmScreen()))),
-      GoRoute(path: kioskPaymentScreen, pageBuilder: (context, state) => _kioskFlowPage(state, _routeHandler(context, path: _getPath(state), const KioskPaymentScreen()))),
+      GoRoute(path: kioskPaymentScreen, pageBuilder: (context, state) => _kioskFlowPage(state, _routeHandler(context, path: _getPath(state), KioskPaymentScreen(amount: state.extra is double ? state.extra as double : null)))),
       // Kiosk success/QR screen is disabled — after an order the flow returns
       // straight to the menu (see kiosk_confirm_screen / kiosk_payment_screen).
       // Kept as a redirect so any lingering navigation to /success-kiosk is

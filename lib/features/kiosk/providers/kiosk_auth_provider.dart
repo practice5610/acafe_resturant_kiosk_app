@@ -85,6 +85,16 @@ class KioskAuthProvider extends ChangeNotifier {
   /// POS Settings → Products.
   bool get allergenTagEnabled => kioskAuthRepo.getAllergenTagEnabled();
 
+  /// Whether this device takes card payment through a MagicPay terminal (US
+  /// branch). Derived locally from the per-device `magicpay_poi_device_id`
+  /// (admin Device Update): set = MagicPay, absent = the existing flow with no
+  /// payment step (every Europe device). The id itself never leaves the app --
+  /// the server reads it from the device row.
+  bool get magicPayEnabled {
+    final String? poi = kioskAuthRepo.getMagicPayPoiDeviceId();
+    return poi != null && poi.isNotEmpty;
+  }
+
   /// Per-device "Show Product Images" toggle, set by admin on Device Update.
   /// Defaults to true (images shown) for any session that never saw the field.
   /// When false, every product/variation/add-on image surface renders its
@@ -220,6 +230,9 @@ class KioskAuthProvider extends ChangeNotifier {
     Map<int, int>? categoryColumns,
     KioskTheme? theme,
     bool? kioskMode,
+    // Only passed by [refreshDeviceSettings] (from /device/me). It is NOT on
+    // the public device.settings broadcast, so realtime frames leave it null.
+    String? magicPayPoiDeviceId,
     bool signOut = false,
   }) async {
     if (deviceId <= 0) {
@@ -268,6 +281,10 @@ class KioskAuthProvider extends ChangeNotifier {
         !_sameColumns(categoryColumns, kioskAuthRepo.getCategoryColumns());
     // Null = the frame did not carry `theme`; an empty theme is Reset and IS applied.
     final bool themeChanged = theme != null && theme != kioskAuthRepo.getTheme();
+    // Null = not reported; '' = reported as none (clear).
+    final bool magicPayChanged = magicPayPoiDeviceId != null &&
+        _blankToNull(magicPayPoiDeviceId) !=
+            kioskAuthRepo.getMagicPayPoiDeviceId();
     // Null = the server did not report it; never read that as "back to POS".
     final bool kioskModeChanged =
         kioskMode != null && kioskMode != kioskAuthRepo.getKioskMode();
@@ -281,6 +298,7 @@ class KioskAuthProvider extends ChangeNotifier {
         !showCategoryImagesChanged &&
         !categoryColumnsChanged &&
         !themeChanged &&
+        !magicPayChanged &&
         !kioskModeChanged &&
         localDeviceId != null) {
       return KioskDeviceSettingsOutcome.ignored;
@@ -302,6 +320,7 @@ class KioskAuthProvider extends ChangeNotifier {
       categoryColumns: categoryColumns,
       theme: theme,
       kioskMode: kioskMode,
+      magicPayPoiDeviceId: magicPayPoiDeviceId,
     );
     _syncImageGate();
     notifyListeners();
@@ -396,6 +415,7 @@ class KioskAuthProvider extends ChangeNotifier {
       theme: device.containsKey('theme')
           ? KioskTheme.fromJson(device['theme'])
           : null,
+      magicPayPoiDeviceId: _magicPayPoiFrom(device),
       // kiosk_mode is session-local: never seeded from the server.
     );
   }
@@ -413,6 +433,18 @@ class KioskAuthProvider extends ChangeNotifier {
       return error.response?.statusCode;
     }
     return null;
+  }
+
+  /// `magicpay_poi_device_id` from a device payload. Absent key = null (older
+  /// server: leave the local value); present but null/blank = '' (no MagicPay).
+  static String? _magicPayPoiFrom(Map device) =>
+      device.containsKey('magicpay_poi_device_id')
+          ? (device['magicpay_poi_device_id']?.toString() ?? '')
+          : null;
+
+  static String? _blankToNull(String value) {
+    final String v = value.trim();
+    return v.isEmpty ? null : v;
   }
 
   static int? _asInt(dynamic value) =>
@@ -480,6 +512,7 @@ class KioskAuthProvider extends ChangeNotifier {
         theme: device.containsKey('theme')
             ? KioskTheme.fromJson(device['theme'])
             : null,
+        magicPayPoiDeviceId: _magicPayPoiFrom(device),
         // A fresh device login always opens as the device's admin category:
         // reset the session-local kiosk flag so a previous session's switch
         // (left in this browser's storage) never carries into a new login.
@@ -544,6 +577,7 @@ class KioskAuthProvider extends ChangeNotifier {
           theme: device.containsKey('theme')
               ? KioskTheme.fromJson(device['theme'])
               : null,
+          magicPayPoiDeviceId: _magicPayPoiFrom(device),
           // kiosk_mode is session-local: a reload re-opens as admin category.
         );
         _syncImageGate();

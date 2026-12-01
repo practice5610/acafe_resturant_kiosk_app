@@ -75,6 +75,9 @@ class KioskAuthRepo {
     Map<int, int>? categoryColumns,
     KioskTheme? theme,
     bool? kioskMode,
+    // MagicPay terminal id. null = the payload did not carry it (leave the
+    // stored value); '' = carried as null/blank (no MagicPay: clear it).
+    String? magicPayPoiDeviceId,
   }) async {
     final previousBranch = getBranchId();
     await sharedPreferences.setString(AppConstants.token, token);
@@ -140,6 +143,15 @@ class KioskAuthRepo {
     if (kioskMode != null) {
       _writeSessionKioskMode(kioskMode);
     }
+    if (magicPayPoiDeviceId != null) {
+      final String poi = magicPayPoiDeviceId.trim();
+      if (poi.isEmpty) {
+        await sharedPreferences.remove(AppConstants.kioskMagicPayPoiDeviceId);
+      } else {
+        await sharedPreferences.setString(
+            AppConstants.kioskMagicPayPoiDeviceId, poi);
+      }
+    }
     // Refresh dio headers so the new token + branch take effect immediately.
     await dioClient.updateHeader(getToken: token);
   }
@@ -196,6 +208,14 @@ class KioskAuthRepo {
   /// Per-device "Show Product Images" toggle. Defaults to true so a session
   /// persisted before this field existed (or any missing value) keeps showing
   /// images exactly as today -- the picture-less mode is strictly opt-in.
+  /// This device's MagicPay terminal id, or null when it has none. Null for a
+  /// session persisted before the field existed, so nothing changes for it.
+  String? getMagicPayPoiDeviceId() {
+    final String? poi =
+        sharedPreferences.getString(AppConstants.kioskMagicPayPoiDeviceId);
+    return (poi == null || poi.trim().isEmpty) ? null : poi;
+  }
+
   bool getShowImages() =>
       sharedPreferences.getBool(AppConstants.kioskShowImages) ?? true;
 
@@ -352,6 +372,7 @@ class KioskAuthRepo {
     await sharedPreferences.remove(AppConstants.kioskShowCategoryImages);
     await sharedPreferences.remove(AppConstants.kioskCategoryColumns);
     await sharedPreferences.remove(AppConstants.kioskTheme);
+    await sharedPreferences.remove(AppConstants.kioskMagicPayPoiDeviceId);
     // Session-scoped now (sessionStorage); also drop any value an older build
     // left in SharedPreferences so a stale flag can never resurrect kiosk mode.
     _writeSessionKioskMode(false);

@@ -34,6 +34,12 @@ class AppConstants {
   // Kiosk device auth + branch-scoped catalog (branch derived server-side from token)
   static const String kioskDeviceLoginUri = '/api/v1/kiosk/device/login';
   static const String kioskDeviceMeUri = '/api/v1/kiosk/device/me';
+  // MagicPay card terminal (US branch). Device-token auth; the terminal id is
+  // read server-side from the device row, never sent from the app.
+  static const String kioskPaymentStartUri = '/api/v1/kiosk/payment/start';
+  static const String kioskPaymentStatusUri = '/api/v1/kiosk/payment/status';
+  static const String kioskPaymentCancelUri = '/api/v1/kiosk/payment/cancel';
+  static const String kioskPaymentRecordUri = '/api/v1/kiosk/payment/record';
   // POS ⇄ Kiosk: into kiosk mode (staff permission), back to POS (staff PIN).
   static const String kioskDeviceModeKioskUri = '/api/v1/kiosk/device/mode/kiosk';
   static const String kioskDeviceModePosUri = '/api/v1/kiosk/device/mode/pos';
@@ -211,6 +217,9 @@ class AppConstants {
   static const String kioskShowCategoryImages = 'kiosk_show_category_images';
   static const String kioskCategoryColumns = 'kiosk_category_columns';
   static const String kioskTheme = 'kiosk_theme';
+  /// This device's MagicPay terminal (POI) id, from the device payload. Absent
+  /// = no MagicPay (every Europe device). Never sent back to the server.
+  static const String kioskMagicPayPoiDeviceId = 'kiosk_magicpay_poi_device_id';
   /// A POS till temporarily serving as a kiosk. SESSION-SCOPED: this key lives
   /// in the browser's `sessionStorage` (see [KioskAuthRepo]), NOT
   /// SharedPreferences/localStorage. A POS⇄Kiosk switch is temporary, so it

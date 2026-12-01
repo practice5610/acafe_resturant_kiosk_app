@@ -24,6 +24,7 @@ import 'package:acafe_customer/helper/price_converter_helper.dart';
 import 'package:acafe_customer/helper/router_helper.dart';
 import 'package:acafe_customer/utill/styles.dart';
 import 'package:provider/provider.dart';
+import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
 
 /// Checkout step 3 — PAYMENT: order summary with the live totals breakdown.
 /// "COMPLETE ORDER & PAY" opens the tip sheet, then upsells, then places the
@@ -70,7 +71,18 @@ class _KioskConfirmScreenState extends State<KioskConfirmScreen> {
         payable(),
         KioskSession.instance.tipPercentOrZero,
       );
-      final result = await placeKioskOrder(context, amount: amount);
+      // US branch (MagicPay terminal): charge on the card reader first; the
+      // payment screen places the order only once the card is approved. Every
+      // other device posts the order directly, exactly as before.
+      final KioskPlaceResult? result =
+          context.read<KioskAuthProvider>().magicPayEnabled
+              ? await RouterHelper.openKioskPayment(context, amount: amount)
+              : await placeKioskOrder(context, amount: amount);
+      if (result == null) {
+        // Stopped on the payment screen: nothing charged, nothing placed.
+        if (mounted) setState(() => _placing = false);
+        return;
+      }
       if (result.success) {
         // Drop the coupon immediately so it cannot ride into the next basket
         // if this widget unmounts during the confirmation animation.

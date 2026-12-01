@@ -20,6 +20,7 @@ import 'package:acafe_customer/features/pos/domain/pos_refund_repo.dart';
 import 'package:acafe_customer/features/pos/domain/pos_standalone_repo.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_order_repo.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_payment_service.dart';
+import 'package:acafe_customer/features/kiosk/domain/magicpay_kiosk_payment_service.dart';
 import 'package:acafe_customer/features/kiosk/providers/device_mode_provider.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_deal_provider.dart';
@@ -90,6 +91,12 @@ Future<void> init() async {
   // payment screen keeps its own inline instance and is untouched.
   sl.registerLazySingleton<KioskPaymentService>(
       () => SimulatedKioskPaymentService());
+  // Kiosk card terminal (MagicPay, US branch). Its OWN type on purpose: the
+  // KioskPaymentService binding above is the POS's and stays the simulator.
+  // Only the kiosk payment screen resolves this, and only a device with a
+  // MagicPay terminal id ever reaches that screen.
+  sl.registerLazySingleton<MagicPayKioskPaymentService>(
+      () => MagicPayKioskPaymentService(api: DioMagicPayApi(dioClient: sl())));
 
   // Provider
   sl.registerLazySingleton(() => DataSyncProvider());

@@ -2,6 +2,7 @@ import 'package:acafe_customer/features/kiosk/domain/kiosk_chrome_spec.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_navigation_helper.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
 
 import 'package:acafe_customer/common/models/cart_model.dart';
 import 'package:acafe_customer/common/widgets/custom_image_widget.dart';
@@ -95,7 +96,18 @@ class _LandscapeOrderSummaryScreenState
         payable(),
         KioskSession.instance.tipPercentOrZero,
       );
-      final result = await placeKioskOrder(context, amount: amount);
+      // US branch (MagicPay terminal): charge on the card reader first; the
+      // payment screen places the order only once the card is approved. Every
+      // other device posts the order directly, exactly as before.
+      final KioskPlaceResult? result =
+          context.read<KioskAuthProvider>().magicPayEnabled
+              ? await RouterHelper.openKioskPayment(context, amount: amount)
+              : await placeKioskOrder(context, amount: amount);
+      if (result == null) {
+        // Stopped on the payment screen: nothing charged, nothing placed.
+        if (mounted) setState(() => _placing = false);
+        return;
+      }
       if (result.success) {
         couponProvider.removeCouponData(true);
       }

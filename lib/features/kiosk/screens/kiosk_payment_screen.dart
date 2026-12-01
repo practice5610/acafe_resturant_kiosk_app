@@ -1,25 +1,20 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:acafe_customer/common/responsive/kiosk_layout.dart';
 import 'package:acafe_customer/common/responsive/kiosk_responsive.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_place_order.dart';
-import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_ui.dart';
-import 'package:acafe_customer/features/auth/providers/auth_provider.dart';
-import 'package:acafe_customer/common/models/place_order_body.dart';
-import 'package:acafe_customer/features/branch/providers/branch_provider.dart';
 import 'package:acafe_customer/features/cart/providers/cart_provider.dart';
+import 'package:acafe_customer/di_container.dart' as di;
 import 'package:acafe_customer/features/kiosk/domain/kiosk_payment_service.dart';
+import 'package:acafe_customer/features/kiosk/domain/magicpay_kiosk_payment_service.dart';
 import 'package:acafe_customer/features/coupon/providers/coupon_provider.dart';
-import 'package:acafe_customer/features/kiosk/domain/kiosk_coupon_helper.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_session.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_tip.dart';
-import 'package:acafe_customer/features/order/providers/order_provider.dart';
-import 'package:acafe_customer/features/splash/providers/splash_provider.dart';
 import 'package:acafe_customer/helper/price_converter_helper.dart';
 import 'package:acafe_customer/helper/router_helper.dart';
 import 'package:acafe_customer/localization/language_constrants.dart';
@@ -28,20 +23,33 @@ import 'package:provider/provider.dart';
 
 enum _Phase { processing, submitting, failed }
 
-/// Drives the terminal payment state machine:
-/// processing → paid → submit order → success
-/// processing → failed → Retry / Stop(30)
+/// Drives the terminal payment state machine (MagicPay, US branch):
+/// processing → paid → place order → record payment → pop with the order
+/// processing → declined/canceled → Retry / Stop(30)
+/// paid → order post failed → Retry (re-submits the ORDER, never re-charges)
+///
+/// Reached only from the checkout confirm screens, and only on a device with a
+/// MagicPay terminal (`KioskAuthProvider.magicPayEnabled`). It pops with the
+/// [KioskPlaceResult] of the placed order, or null when the customer stops; the
+/// confirm screen then runs its own Thank You / session-end path unchanged.
 class KioskPaymentScreen extends StatefulWidget {
-  const KioskPaymentScreen({super.key});
+  /// Total to charge (cart + tip), as computed by the confirm screen. Null only
+  /// when the route is opened without one; the screen then derives it from the
+  /// cart exactly as the confirm screen does.
+  final double? amount;
+  const KioskPaymentScreen({super.key, this.amount});
 
   @override
   State<KioskPaymentScreen> createState() => _KioskPaymentScreenState();
 }
 
 class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
-  // Swap the payment service for the real Mollie terminal when ready. Order
-  // submission already uses the real backend (OrderProvider.placeOrder).
-  final KioskPaymentService _payment = SimulatedKioskPaymentService();
+  final MagicPayKioskPaymentService _payment =
+      di.sl<MagicPayKioskPaymentService>();
+
+  /// `payment/record` retries after the first attempt fails.
+  static const int _recordRetries = 3;
+  static const Duration _recordRetryDelay = Duration(seconds: 2);
 
   // Stable across retries of this checkout attempt (idempotency).
   final String _idempotencyKey =
@@ -59,14 +67,19 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final cartList =
-          Provider.of<CartProvider>(context, listen: false).cartList;
-      final couponDiscount =
-          Provider.of<CouponProvider>(context, listen: false).discount ?? 0;
-      _amount = kioskTotalWithTip(
-        kioskPayableTotal(cartList, couponDiscount),
-        KioskSession.instance.tipPercentOrZero,
-      );
+      final double? passed = widget.amount;
+      if (passed != null) {
+        _amount = passed;
+      } else {
+        final cartList =
+            Provider.of<CartProvider>(context, listen: false).cartList;
+        final couponDiscount =
+            Provider.of<CouponProvider>(context, listen: false).discount ?? 0;
+        _amount = kioskTotalWithTip(
+          kioskPayableTotal(cartList, couponDiscount),
+          KioskSession.instance.tipPercentOrZero,
+        );
+      }
       _startPayment();
     });
   }
@@ -78,7 +91,10 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
   }
 
   Future<void> _startPayment() async {
-    setState(() => _phase = _Phase.processing);
+    setState(() {
+      _phase = _Phase.processing;
+      _errorMessage = null;
+    });
     final result =
         await _payment.pay(amount: _amount, idempotencyKey: _idempotencyKey);
     if (!mounted) return;
@@ -89,147 +105,78 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
         await _submitOrder();
         break;
       case KioskPaymentStatus.failed:
-        _showFailure();
-        break;
       case KioskPaymentStatus.canceled:
-        _exitToCart();
+        // Declined, cancelled at the terminal, timed out: nothing was charged
+        // and no order exists. Retry starts a new charge; Stop leaves.
+        _errorMessage = result.message;
+        _showFailure();
         break;
     }
   }
 
-  /// Places the order on the backend via the SAME path as the user web app
-  /// (OrderProvider.placeOrder -> /api/v1/customer/order/place), so it lands in
-  /// the orders table and the kitchen app identically. The guest_id created at
-  /// startup is attached automatically by the order repository.
+  /// Charge first, then create the order: only reached once the terminal has
+  /// approved. Posts through the shared [placeKioskOrder] with the gateway
+  /// transaction id as `transaction_reference`, then records the payment.
   Future<void> _submitOrder() async {
     setState(() => _phase = _Phase.submitting);
-    final cartProvider = Provider.of<CartProvider>(context, listen: false);
-    final orderProvider = Provider.of<OrderProvider>(context, listen: false);
-    final branchProvider = Provider.of<BranchProvider>(context, listen: false);
-    final splashProvider = Provider.of<SplashProvider>(context, listen: false);
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final String transactionId = _paymentRef ?? '';
+    final KioskPlaceResult placed = await placeKioskOrder(
+      context,
+      amount: _amount,
+      paymentRef: transactionId,
+    );
+    if (!mounted) return;
 
-    // Kiosk orders are placed as a guest. Make sure a guest account exists so the
-    // backend's required guest_id is attached by the order repository.
-    if (authProvider.getGuestId() == null) {
-      await authProvider.addGuest();
+    if (!placed.success) {
+      // The customer HAS paid. Retry re-submits the order with the same
+      // transaction id; it never charges again.
+      _failedAtSubmit = true;
+      _errorMessage = placed.message;
+      _showFailure();
+      return;
     }
 
-    // Build the order cart items — mirrors the web app's confirm_button_widget.
-    final List<Cart> carts = [];
-    for (final cart in cartProvider.cartList) {
-      if (cart == null) continue;
+    final int orderId =
+        int.tryParse((placed.orderId ?? '').replaceFirst('#', '').trim()) ?? 0;
+    await _recordPayment(orderId: orderId, transactionId: transactionId);
+    if (!mounted) return;
+    // Paid and placed: hand the order to the confirm screen's Thank You path
+    // even if recording failed -- the customer paid and gets their order.
+    Navigator.of(context).pop(placed);
+  }
 
-      final List<int?> addOnIdList = [];
-      final List<int?> addOnQtyList = [];
-      for (final addOn in cart.addOnIds ?? []) {
-        addOnIdList.add(addOn.id);
-        addOnQtyList.add(addOn.quantity);
-      }
-
-      final List<OrderVariation> variations = [];
-      final productVariations = cart.product?.variations;
-      final selected = cart.variations;
-      if (productVariations != null &&
-          selected != null &&
-          selected.isNotEmpty) {
-        for (int i = 0; i < productVariations.length; i++) {
-          if (i < selected.length && selected[i].contains(true)) {
-            variations.add(OrderVariation(
-                name: productVariations[i].name,
-                values: OrderVariationValue(label: [])));
-            final values = productVariations[i].variationValues ?? [];
-            for (int j = 0; j < values.length; j++) {
-              if (j < selected[i].length && (selected[i][j] ?? false)) {
-                variations.last.values!.label!.add(values[j].level);
-              }
-            }
-          }
-        }
-      }
-
-      carts.add(Cart(
-        cart.product!.id.toString(),
-        cart.discountedPrice.toString(),
-        [],
-        variations,
-        cart.discountAmount,
-        cart.quantity,
-        cart.taxAmount,
-        addOnIdList,
-        addOnQtyList,
-        instruction: cart.instruction,
-      ));
+  /// `payment/record`, retried [_recordRetries] times. Idempotent server-side,
+  /// so a retry after a lost response cannot double-record. If it still fails
+  /// the order reads unpaid although the card was charged: log it loudly with
+  /// both ids so it can be reconciled.
+  Future<void> _recordPayment({
+    required int orderId,
+    required String transactionId,
+  }) async {
+    for (int attempt = 0; attempt <= _recordRetries; attempt++) {
+      if (attempt > 0) await Future<void>.delayed(_recordRetryDelay);
+      final bool recorded = orderId > 0 &&
+          await _payment.record(
+            orderId: orderId,
+            transactionId: transactionId,
+            amount: _amount,
+          );
+      if (recorded) return;
     }
-
-    final branches = splashProvider.configModel?.branches;
-    final int? branchId = branchProvider.getBranch()?.id ??
-        ((branches != null && branches.isNotEmpty) ? branches.first?.id : null);
-
-    final couponProvider = Provider.of<CouponProvider>(context, listen: false);
-    final kioskAuthProvider =
-        Provider.of<KioskAuthProvider>(context, listen: false);
-    final String? couponCode = kioskOrderCouponCode(couponProvider);
-    final name = KioskSession.instance.customerName;
-    final double tipAmount = kioskTipAmount(
-      kioskPayableTotal(
-        cartProvider.cartList,
-        couponProvider.discount ?? 0,
-      ),
-      KioskSession.instance.tipPercentOrZero,
-    );
-    final placeOrderBody = PlaceOrderBody(
-      cart: carts,
-      couponDiscountAmount: couponProvider.discount ?? 0,
-      couponDiscountTitle: couponCode,
-      couponCode: couponCode,
-      orderAmount: double.parse(_amount.toStringAsFixed(2)),
-      tipAmount: tipAmount > 0 ? tipAmount : null,
-      deliveryAddressId: 0,
-      deliveryAddress: null,
-      orderType: kioskOrderType(kioskAuthProvider),
-      paymentMethod: 'cash_on_delivery',
-      branchId: branchId,
-      deviceId: kioskAuthProvider.deviceId,
-      deliveryTime: 'now',
-      deliveryDate: DateFormat('yyyy-MM-dd').format(DateTime.now()),
-      orderNote: kioskOrderNote(
-        name: name,
-        note: cartProvider.orderNote,
-        tipPercent: KioskSession.instance.tipPercentOrZero,
-        tipAmount: tipAmount,
-      ),
-      distance: 0,
-      isPartial: '0',
-      isCutleryRequired: '0',
-      transactionReference: _paymentRef,
-      bringChangeAmount: 0,
-    );
-
-    orderProvider.placeOrder(placeOrderBody,
-        (bool success, String? message, String orderId) {
-      if (success) {
-        endKioskCustomerSession(
-          mounted ? context : null,
-          cart: cartProvider,
-          coupon: couponProvider,
-        );
-        if (!mounted) return;
-        RouterHelper.goKioskMenu();
-      } else if (mounted) {
-        // Payment succeeded but the order didn't post — let Retry re-submit the
-        // order (not re-charge), since the customer has already paid.
-        _failedAtSubmit = true;
-        _errorMessage = message;
-        _showFailure();
-      }
-    }, asGuest: true);
+    final String line = 'MAGICPAY RECONCILE: card charged but payment NOT '
+        'recorded -- order_id=$orderId transaction_id=$transactionId '
+        'amount=${MagicPayKioskPaymentService.money(_amount)}';
+    developer.log(line, name: 'magicpay', level: 1000);
+    debugPrint(line);
   }
 
   void _showFailure() {
     setState(() => _phase = _Phase.failed);
-    _stopCountdown = 30;
     _stopTimer?.cancel();
+    // Paid but not placed: there is nothing to stop -- leaving would abandon a
+    // charged customer. No countdown, no Stop; only Retry (the order post).
+    if (_failedAtSubmit) return;
+    _stopCountdown = 30;
     _stopTimer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) return;
       setState(() => _stopCountdown--);
@@ -254,12 +201,19 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
   Future<void> _stop() async {
     _stopTimer?.cancel();
     await _payment.cancel();
-    _exitToCart();
+    _exitToConfirm();
   }
 
-  void _exitToCart() {
-    // Preserve the cart and return to the menu so the customer can retry/adjust.
-    if (mounted) RouterHelper.goKioskMenu();
+  void _exitToConfirm() {
+    // Back to the order summary with the cart intact so the customer can
+    // retry or adjust. Null result = no order was placed.
+    if (!mounted) return;
+    final NavigatorState navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+    } else {
+      RouterHelper.goKioskMenu();
+    }
   }
 
   @override
@@ -284,7 +238,7 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
                     countdown: _stopCountdown,
                     message: _errorMessage,
                     onRetry: _retry,
-                    onStop: _stop,
+                    onStop: _failedAtSubmit ? null : _stop,
                   ),
               ],
             );
@@ -342,14 +296,16 @@ class _FailureModal extends StatelessWidget {
   final int countdown;
   final String? message;
   final VoidCallback onRetry;
-  final VoidCallback onStop;
+
+  /// Null hides Stop (the customer has paid; the only way out is Retry).
+  final VoidCallback? onStop;
   const _FailureModal({
     required this.s,
     required this.maxWidth,
     required this.countdown,
     this.message,
     required this.onRetry,
-    required this.onStop,
+    this.onStop,
   });
 
   @override
@@ -405,16 +361,18 @@ class _FailureModal extends StatelessWidget {
                     onTap: onRetry,
                   ),
                 ),
-                SizedBox(width: 24 * s),
-                Expanded(
-                  child: _Btn(
-                    s: s,
-                    label:
-                        '${getTranslated('stop', context) ?? 'Stop'} ($countdown)',
-                    filled: false,
-                    onTap: onStop,
+                if (onStop != null) ...[
+                  SizedBox(width: 24 * s),
+                  Expanded(
+                    child: _Btn(
+                      s: s,
+                      label:
+                          '${getTranslated('stop', context) ?? 'Stop'} ($countdown)',
+                      filled: false,
+                      onTap: onStop!,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ],
