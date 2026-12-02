@@ -46,6 +46,7 @@ import 'package:acafe_customer/features/kiosk/domain/kiosk_customize_analytics.d
 import 'package:acafe_customer/features/kiosk/domain/kiosk_experiment_session.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'di_container.dart' as di;
+import 'package:acafe_customer/features/kiosk/debug/stub_terminal.dart';
 import 'package:universal_html/html.dart' as html;
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -294,7 +295,9 @@ class _MyAppState extends State<MyApp> {
         PointerDeviceKind.stylus,
         PointerDeviceKind.unknown
       }),
-      builder: (context, child) => AppChrome(child: child),
+      builder: (context, child) => kStubTerminalEnabled
+          ? StubTerminalOverlay(child: AppChrome(child: child))
+          : AppChrome(child: child),
     ),
     ),
     );

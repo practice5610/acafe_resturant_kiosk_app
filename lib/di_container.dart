@@ -21,6 +21,7 @@ import 'package:acafe_customer/features/pos/domain/pos_standalone_repo.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_order_repo.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_payment_service.dart';
 import 'package:acafe_customer/features/kiosk/domain/magicpay_kiosk_payment_service.dart';
+import 'package:acafe_customer/features/kiosk/debug/stub_terminal.dart';
 import 'package:acafe_customer/features/kiosk/providers/device_mode_provider.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_deal_provider.dart';
@@ -96,7 +97,12 @@ Future<void> init() async {
   // Only the kiosk payment screen resolves this, and only a device with a
   // MagicPay terminal id ever reaches that screen.
   sl.registerLazySingleton<MagicPayKioskPaymentService>(
-      () => MagicPayKioskPaymentService(api: DioMagicPayApi(dioClient: sl())));
+      () => MagicPayKioskPaymentService(
+          // TEST TERMINAL fault injector: const-false outside a debug build
+          // started with KIOSK_STUB_TERMINAL=true, so it compiles away.
+          api: kStubTerminalEnabled
+              ? StubTerminalMagicPayApi(DioMagicPayApi(dioClient: sl()))
+              : DioMagicPayApi(dioClient: sl())));
 
   // Provider
   sl.registerLazySingleton(() => DataSyncProvider());
