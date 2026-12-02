@@ -27,6 +27,13 @@ class KioskMenuSearch extends StatefulWidget {
   /// collapsed and a borderless white pill when open. Visual only.
   final bool flat;
 
+  /// Portrait Figma 2660:893 look: a clear circle with a black ring of this
+  /// width drawn OUTSIDE the [diameter] box, and [iconAsset] at [iconSize]
+  /// inside it. Null (default) keeps the existing looks above untouched.
+  final double? ringStroke;
+  final String? iconAsset;
+  final double? iconSize;
+
   const KioskMenuSearch({
     super.key,
     required this.s,
@@ -38,6 +45,9 @@ class KioskMenuSearch extends StatefulWidget {
     required this.onOpen,
     required this.onClose,
     this.flat = false,
+    this.ringStroke,
+    this.iconAsset,
+    this.iconSize,
   });
 
   @override
@@ -94,6 +104,32 @@ class _KioskMenuSearchState extends State<KioskMenuSearch>
         final double t = _curve.value;
         final double width = d + (widget.expandedWidth - d) * t;
 
+        final double? ring = widget.ringStroke;
+        if (t == 0 && ring != null) {
+          return KioskTap(
+            onTap: widget.onOpen,
+            child: Container(
+              width: d,
+              height: d,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.black,
+                  width: ring,
+                  strokeAlign: BorderSide.strokeAlignOutside,
+                ),
+              ),
+              child: CustomAssetImageWidget(
+                widget.iconAsset ?? Images.searchSvg,
+                width: widget.iconSize ?? d * 0.6,
+                height: widget.iconSize ?? d * 0.6,
+                fit: BoxFit.contain,
+              ),
+            ),
+          );
+        }
+
         // Fully collapsed: the original circular SVG button, pixel-identical
         // to the filter button beside it.
         if (t == 0 && widget.flat) {
@@ -143,9 +179,15 @@ class _KioskMenuSearchState extends State<KioskMenuSearch>
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(d / 2),
-            border: widget.flat
-                ? null
-                : Border.all(color: Colors.black, width: stroke),
+            border: ring != null
+                ? Border.all(
+                    color: Colors.black,
+                    width: ring,
+                    strokeAlign: BorderSide.strokeAlignOutside,
+                  )
+                : widget.flat
+                    ? null
+                    : Border.all(color: Colors.black, width: stroke),
             boxShadow: [
               BoxShadow(
                 color: Colors.black
@@ -159,7 +201,7 @@ class _KioskMenuSearchState extends State<KioskMenuSearch>
           child: Row(
             children: [
               SizedBox(
-                width: widget.flat ? d : d - stroke * 2,
+                width: widget.flat || ring != null ? d : d - stroke * 2,
                 child: Icon(Icons.search_rounded,
                     size: widget.flat ? d * 0.48 : 56 * s, color: KioskUI.dark),
               ),

@@ -16,6 +16,7 @@ import 'package:acafe_customer/features/kiosk/domain/kiosk_allergen.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_menu_filter.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
 import 'package:acafe_customer/features/kiosk/screens/kiosk_product_customize_sheet.dart';
+import 'package:acafe_customer/features/kiosk/theme/kiosk_tokens.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_trimmed_image.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_ui.dart';
@@ -277,13 +278,10 @@ class KioskProductCard extends StatelessWidget {
     );
   }
 
-  // ── Menu-grid redesign ────────────────────────────────────────────────
-  // Authored against a 300×340 reference card; `cu` = tileWidth / 300.
-
-  static const Color _menuInk = Color(0xFF111111);
-  // Reference grey, as specified (3.3:1 on white — below the 4.5:1 guard;
-  // opted out at the style call by request).
-  static const Color _menuDescInk = Color(0xFF8E8E8E);
+  // ── Menu-grid card: Figma 2660:893 (portrait "02 Menu") ──────────────
+  // A 912 x 1040 reference card; `cu` = tileWidth / 912. Every offset is the
+  // Figma layer's own top/left, so the card is a proportional copy at any
+  // column width. Tokens live in kiosk_tokens.dart.
 
   /// The short description the old card showed (`product.description`), or
   /// null when it is empty or only repeats the product name.
@@ -296,106 +294,17 @@ class KioskProductCard extends StatelessWidget {
     return desc;
   }
 
-  static const Color _menuPriceInk = Color(0xFF333333);
-  static const Color _menuDivider = Color(0xFFEFEFEF);
-
   String _priceText() => PriceConverterHelper.convertPrice(
         product.price,
         discount: product.discount,
         discountType: product.discountType,
       );
 
-  BoxDecoration _menuCardDecoration(double cu) => BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14 * cu),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 10 * cu,
-            offset: Offset(0, 2 * cu),
-          ),
-        ],
-      );
+  /// Figma out-of-stock: photo at 40%, text + allergen icons at 45%.
+  static const double _oosPhotoOpacity = 0.40;
+  static const double _oosTextOpacity = 0.45;
 
-  /// Wraps a menu card body with the out-of-stock fade/tap-block and the info
-  /// icon, exactly as the original card does.
-  Widget _menuShell(BuildContext context, double cu, Widget body,
-      {required bool withInfo}) {
-    final card = Container(
-      decoration: _menuCardDecoration(cu),
-      clipBehavior: Clip.antiAlias,
-      child: Material(color: Colors.transparent, child: body),
-    );
-    // The card body sizes the Stack (passthrough keeps the grid row's minimum
-    // height, so every card in a row is as tall as the tallest).
-    return Stack(
-      clipBehavior: Clip.none,
-      fit: StackFit.passthrough,
-      children: [
-        Opacity(
-          opacity: _isOutOfStock ? KioskCardDesign.outOfStockOpacity : 1.0,
-          child: _isOutOfStock
-              ? AbsorbPointer(child: card)
-              : KioskTap(onTap: () => _handleTap(context), child: card),
-        ),
-        if (badge != null && !_isOutOfStock)
-          _menuBadge(cu, badge!.label.toUpperCase(), badge!.color),
-        if (_isOutOfStock)
-          _menuBadge(cu, 'OUT OF STOCK', KioskCardDesign.outOfStockBadgeColor),
-        if (withInfo && showInfoIcon)
-          Positioned(
-            top: 8 * cu,
-            right: 8 * cu,
-            child: KioskTap(
-              onTap: () => _showProductInfoDialog(context),
-              // Generous hit box around a small, quiet glyph.
-              child: Padding(
-                padding: EdgeInsets.all(4 * cu),
-                child: Container(
-                  width: 16 * cu,
-                  height: 16 * cu,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.22),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    'i',
-                    style: poppinsMedium.copyWith(
-                      fontSize: 10 * cu,
-                      height: 1,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _menuBadge(double cu, String label, Color color) => Positioned(
-        top: 10 * cu,
-        left: 10 * cu,
-        child: Container(
-          height: 22 * cu,
-          padding: EdgeInsets.symmetric(horizontal: 10 * cu),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(11 * cu),
-          ),
-          child: Text(
-            label,
-            style: poppinsMedium.copyWith(
-                fontSize: 11 * cu,
-                height: 1,
-                letterSpacing: 0,
-                color: Colors.white),
-          ),
-        ),
-      );
+  double _fade(double opacity) => _isOutOfStock ? opacity : 1.0;
 
   /// The kiosk's own per-device theme for this text block (admin > Device >
   /// Theme). Only the menu-style card asks for it, so the upsell card (card 02)
@@ -407,189 +316,277 @@ class KioskProductCard extends StatelessWidget {
   Widget _block(KioskTextTheme? t, Widget text) =>
       t?.bg == null ? text : ColoredBox(color: t!.bg!, child: text);
 
-  Widget _menuName(BuildContext context, double cu) {
-    final KioskTextTheme? t = _theme(context).name;
-    return _block(
-      t,
-      Text(
-        product.name ?? '',
-        textAlign: TextAlign.center,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        // legibility: out-of-stock (disabled) state, same grey as before
-        style: _styled(
-          poppinsMedium.copyWith(
-            fontSize: 14 * cu,
-            height: 1.3,
-            letterSpacing: 0,
-          ),
+  /// Theme font sizes were authored against the old 300-px card, so they keep
+  /// that scale (tileWidth / 300) and stay the same relative size.
+  TextStyle _styled(TextStyle base, KioskTextTheme? t, Color? color) =>
+      t == null
+          ? base
+          : t.apply(base, scale: tileWidth / 300, color: color ?? base.color);
+
+  Widget _menuText(
+    BuildContext context,
+    String text,
+    TextStyle style,
+    KioskTextTheme? t, {
+    required int maxLines,
+  }) =>
+      Opacity(
+        opacity: _fade(_oosTextOpacity),
+        child: _block(
           t,
-          cu,
-          _isOutOfStock
-              ? KioskCardDesign.outOfStockTextColor
-              : (t?.color ?? _menuInk),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            maxLines: maxLines,
+            overflow: TextOverflow.ellipsis,
+            // legibility: Figma 2660:893 description ink #6E6354
+            style: _styled(style, t, t?.color),
+          ),
         ),
+      );
+
+  /// Card frame + out-of-stock tap block + badges + (i), shared by the photo
+  /// and the picture-less card.
+  Widget _menuShell(BuildContext context, double cu, Widget body,
+      {required bool withInfo}) {
+    final card = Container(
+      decoration: BoxDecoration(
+        color: KioskColors.card,
+        borderRadius: BorderRadius.circular(KioskRadius.card * cu),
+        border: Border.all(
+            color: KioskColors.cardBorder,
+            width: KioskSpacing.cardBorder * cu),
+        boxShadow: KioskShadows.none,
       ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(color: Colors.transparent, child: body),
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      fit: StackFit.passthrough,
+      children: [
+        _isOutOfStock
+            ? AbsorbPointer(child: card)
+            : KioskTap(onTap: () => _handleTap(context), child: card),
+        if (badge != null && !_isOutOfStock)
+          _menuBadge(cu, badge!.label.toUpperCase(), badge!.color,
+              KioskRadius.badgePopular),
+        if (_isOutOfStock)
+          _menuBadge(cu, 'OUT OF STOCK', KioskColors.badgeOutOfStock,
+              KioskRadius.badgePill),
+        if (withInfo && showInfoIcon)
+          Positioned(
+            top: KioskSpacing.infoInset * cu,
+            right: KioskSpacing.infoInset * cu,
+            child: KioskTap(
+              onTap: () => _showProductInfoDialog(context),
+              child: Container(
+                width: KioskSpacing.infoSize * cu,
+                height: KioskSpacing.infoSize * cu,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: KioskColors.infoFill,
+                  shape: BoxShape.circle,
+                ),
+                child: Text('i', style: KioskTextStyles.info(cu)),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
-  TextStyle _styled(TextStyle base, KioskTextTheme? t, double cu, Color color) =>
-      t == null ? base.copyWith(color: color) : t.apply(base, scale: cu, color: color);
-
-  Widget _menuPrice(BuildContext context, double cu) {
-    final KioskTextTheme? t = _theme(context).price;
-    return _block(
-      t,
-      Text(
-        _priceText(),
-        textAlign: TextAlign.center,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        // legibility: out-of-stock (disabled) state, same grey as before
-        style: _styled(
-          poppinsRegular.copyWith(
-            fontSize: 14 * cu,
-            height: 1.3,
-            letterSpacing: 0,
+  Widget _menuBadge(double cu, String label, Color color, double radius) =>
+      Positioned(
+        top: KioskSpacing.badgeInset * cu,
+        left: KioskSpacing.badgeInset * cu,
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: KioskSpacing.badgePadH * cu,
+            vertical: KioskSpacing.badgePadV * cu,
           ),
-          t,
-          cu,
-          _isOutOfStock
-              ? KioskCardDesign.outOfStockTextColor
-              : (t?.color ?? _menuPriceInk),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(radius * cu),
+          ),
+          child: Text(label, style: KioskTextStyles.badge(cu)),
         ),
+      );
+
+  Widget _allergenRow(double cu) {
+    final Set<KioskAllergen> allergens = kioskProductAllergens(product);
+    final double icon = KioskSpacing.allergenIcon * cu;
+    final double glyph = KioskSpacing.allergenGlyph * cu;
+    return Opacity(
+      opacity: _fade(_oosTextOpacity),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (int i = 0; i < allergens.length; i++) ...[
+            if (i > 0) SizedBox(width: KioskSpacing.allergenGap * cu),
+            Container(
+              width: icon,
+              height: icon,
+              decoration: BoxDecoration(
+                color: allergens.elementAt(i).swatch,
+                shape: BoxShape.circle,
+              ),
+              child: Center(
+                child: CustomAssetImageWidget(
+                  allergens.elementAt(i).icon,
+                  width: glyph,
+                  height: glyph,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
 
   Widget _buildMenuCard(BuildContext context) {
-    final double cu = tileWidth / 300;
+    final double cu = tileWidth / KioskSpacing.cardWidth;
     final splash = Provider.of<SplashProvider>(context, listen: false);
     final String image = '${splash.baseUrls?.productImageUrl}/${product.image}';
-    final Set<KioskAllergen> allergens = kioskProductAllergens(product);
-    final double icon = 21 * cu;
+    final KioskTheme theme = _theme(context);
 
-    // Height comes from the content. Inside a grid row the card receives a
-    // MINIMUM height (the row's tallest card); the min-size Column then puts
-    // that slack between the text and the price (spaceBetween), so prices
-    // line up at the bottom of the row. No fixed heights, no empty slots.
-    final body = Column(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // a. Image area — 200 tall on a 304-wide card (= 197 at 300), 8
-            // padding. The photo is contained by its visible content, not its
-            // transparent canvas (see KioskTrimmedImage), at full resolution.
-            // The visible photo is contained in a centred bounding box of
-            // 78% of the card width x 88% of the area height, so wide cups
-            // get the same white space around them as tall glasses.
-            SizedBox(
-              height: 197 * cu,
-              child: Center(
-                child: SizedBox(
-                  width: tileWidth * 0.78,
-                  height: 197 * cu * 0.88,
-                  child: KioskTrimmedImage(image: image),
+    Widget at(double top, double height, double inset, Widget child) =>
+        Positioned(
+          top: top * cu,
+          left: inset * cu,
+          right: inset * cu,
+          height: height * cu,
+          child: child,
+        );
+
+    // Side + bottom fades from the Figma "photo box" (card fill -> clear).
+    Widget fade(Alignment from, Alignment to) => DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: from,
+              end: to,
+              colors: [KioskColors.card, KioskColors.card.withValues(alpha: 0)],
+            ),
+          ),
+        );
+
+    final body = SizedBox(
+      width: tileWidth,
+      height: KioskSpacing.cardHeight * cu,
+      child: Stack(
+        children: [
+          // Photo box: the visible photo is contained (KioskTrimmedImage drops
+          // the transparent canvas) in the Figma photo column, 627.2 wide.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: KioskSpacing.photoBoxHeight * cu,
+            child: Stack(
+              children: [
+                Center(
+                  child: Opacity(
+                    opacity: _fade(_oosPhotoOpacity),
+                    child: SizedBox(
+                      width: KioskSpacing.photoWidth * cu,
+                      height: KioskSpacing.photoBoxHeight * cu,
+                      child: KioskTrimmedImage(image: image),
+                    ),
+                  ),
                 ),
-              ),
+                Positioned(
+                  top: 0,
+                  bottom: 0,
+                  left: KioskSpacing.photoSideFadeLeft * cu,
+                  width: KioskSpacing.photoSideFadeWidth * cu,
+                  child: fade(Alignment.centerLeft, Alignment.centerRight),
+                ),
+                Positioned(
+                  top: 0,
+                  bottom: 0,
+                  right: KioskSpacing.photoSideFadeLeft * cu,
+                  width: KioskSpacing.photoSideFadeWidth * cu,
+                  child: fade(Alignment.centerRight, Alignment.centerLeft),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: KioskSpacing.photoBottomFade * cu,
+                  child: fade(Alignment.bottomCenter, Alignment.topCenter),
+                ),
+              ],
             ),
-            // b. Divider under the image.
-            Container(height: 1 * cu, color: _menuDivider),
-            Padding(
-              padding: EdgeInsets.fromLTRB(16 * cu, 16 * cu, 16 * cu, 0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // c. Name.
-                  _menuName(context, cu),
-                  // d. Short description. Hidden (with its gap) when empty
-                  // or a repeat of the name.
-                  if (showDescription && _menuDescription != null) ...[
-                    SizedBox(height: 4 * cu),
-                    _block(
-                      _theme(context).description,
-                      Text(
-                        _menuDescription!,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: _styled(
-                          poppinsRegular.copyWith(
-                            fontSize: 11 * cu,
-                            height: 1.35,
-                            letterSpacing: 0,
-                          ),
-                          _theme(context).description,
-                          cu,
-                          // legibility: reference grey #8E8E8E, requested by design
-                          _theme(context).description?.color ?? _menuDescInk,
-                        ),
-                      ),
-                    ),
-                  ],
-                  // e. Allergen / dietary icons (kioskProductAllergens), 21
-                  // with 6 gaps. Hidden (with its gap) when there are none.
-                  if (allergens.isNotEmpty) ...[
-                    SizedBox(height: 8 * cu),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        for (int i = 0; i < allergens.length; i++) ...[
-                          if (i > 0) SizedBox(width: 6 * cu),
-                          Container(
-                            width: icon,
-                            height: icon,
-                            decoration: BoxDecoration(
-                              color: allergens.elementAt(i).swatch,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Center(
-                              child: CustomAssetImageWidget(
-                                allergens.elementAt(i).icon,
-                                width: icon * 0.57,
-                                height: icon * 0.57,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-                ],
-              ),
+          ),
+          at(
+            KioskSpacing.dividerTop,
+            KioskSpacing.dividerHeight,
+            KioskSpacing.dividerInset,
+            const ColoredBox(color: KioskColors.cardDivider),
+          ),
+          at(
+            KioskSpacing.nameTop,
+            KioskSpacing.nameHeight,
+            KioskSpacing.nameInset,
+            _menuText(context, product.name ?? '',
+                KioskTextStyles.cardName(cu), theme.name,
+                maxLines: 1),
+          ),
+          if (showDescription && _menuDescription != null)
+            at(
+              KioskSpacing.descTop,
+              KioskSpacing.descHeight,
+              KioskSpacing.descInset,
+              _menuText(context, _menuDescription!,
+                  KioskTextStyles.cardDescription(cu), theme.description,
+                  maxLines: 2),
             ),
-          ],
-        ),
-        // f. Price — 8 below the content above, 16 above the card bottom.
-        Padding(
-          padding: EdgeInsets.fromLTRB(16 * cu, 8 * cu, 16 * cu, 16 * cu),
-          child: _menuPrice(context, cu),
-        ),
-      ],
+          at(
+            KioskSpacing.priceTop,
+            KioskSpacing.priceHeight,
+            KioskSpacing.nameInset,
+            _menuText(context, _priceText(), KioskTextStyles.cardPrice(cu),
+                theme.price,
+                maxLines: 1),
+          ),
+          at(
+            KioskSpacing.allergenTop,
+            KioskSpacing.allergenRowHeight,
+            0,
+            _allergenRow(cu),
+          ),
+        ],
+      ),
     );
     return _menuShell(context, cu, body, withInfo: true);
   }
 
-  /// Picture-less device, menu style: name + price on the new card surface.
+  /// Picture-less device, menu style: name + price on the Figma card surface.
   Widget _buildMenuTextOnlyCard(BuildContext context) {
-    final double cu = tileWidth / 300;
+    final double cu = tileWidth / KioskSpacing.cardWidth;
+    final KioskTheme theme = _theme(context);
     final body = Padding(
-      padding: EdgeInsets.fromLTRB(16 * cu, 12 * cu, 16 * cu, 12 * cu),
+      padding: EdgeInsets.fromLTRB(
+        KioskSpacing.nameInset * cu,
+        KioskSpacing.nameInset * 2 * cu,
+        KioskSpacing.nameInset * cu,
+        KioskSpacing.nameInset * 2 * cu,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _menuName(context, cu),
-          SizedBox(height: 6 * cu),
-          _menuPrice(context, cu),
+          _menuText(context, product.name ?? '', KioskTextStyles.cardName(cu),
+              theme.name,
+              maxLines: 2),
+          SizedBox(height: KioskSpacing.nameInset * cu),
+          _menuText(context, _priceText(), KioskTextStyles.cardPrice(cu),
+              theme.price,
+              maxLines: 1),
         ],
       ),
     );
