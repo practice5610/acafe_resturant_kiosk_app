@@ -272,6 +272,25 @@ class KioskSheetSpacing {
   static const double tileQtyBadgeTop = -18;
   static const double tileQtyBadgeRight = -12; // 720 + 64 - 772
 
+  // Image variant of the compact tile. Figma 2660 has no image tile, so this
+  // keeps every 2660 value (width, paddings, gaps, label/price/allergen
+  // rows) and stacks a photo box above the label. The photo box is the
+  // summary tile's image size (choiceImage); the label always reserves two
+  // lines so tiles in a row share one height. A group with any imaged
+  // option uses this height for all its tiles (text tiles centre in it).
+  static const double tileImageTop = tilePadBottom;
+  static const double tileImageHeight = choiceImage;
+  static const double tileLabelTwoLines = 46 * 1.02 * 2;
+  static const double tileImageVariantHeight = tileImageTop +
+      tileImageHeight +
+      tileTextGap +
+      tileLabelTwoLines +
+      tileTextGap +
+      tilePriceRow +
+      tileTextGap +
+      tileAllergen +
+      tilePadBottom;
+
   // Large image card (cup / can, 2 across).
   static const double cardColumns = 2;
   static const double cardWidth = 1172;

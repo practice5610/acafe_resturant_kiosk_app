@@ -225,8 +225,30 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
             .toInt();
     final int rows = (opts.count / columns).ceil();
     final double tile =
-        large ? KioskSheetSpacing.cardHeight : KioskSheetSpacing.tileHeight;
+        large ? KioskSheetSpacing.cardHeight : _sheetTileHeight(context, page);
     return rows * tile + (rows - 1) * KioskSheetSpacing.gridGap;
+  }
+
+  /// Compact tile height for [page]: the 2660 text tile (330), or the image
+  /// variant's height when ANY option in the group has art, so a mixed group
+  /// keeps one row height. Failed loads keep the height (no layout jump).
+  double _sheetTileHeight(BuildContext context, _StepPage page) {
+    if (!context.read<KioskAuthProvider>().showImages) {
+      return KioskSheetSpacing.tileHeight;
+    }
+    final splash = Provider.of<SplashProvider>(context, listen: false);
+    final bool any = page.addOnGroup != null
+        ? page.addOnGroup!.addons.any((a) =>
+            product.indexOfAddOn(a.id) != null &&
+            _choiceImageUrl(_addonImageUrl(context, a)).isNotEmpty)
+        : page.variations.any((e) => (e.value.variationValues ?? []).any(
+            (v) => _choiceImageUrl(KioskProductImageHelper.optionCardImageUrl(
+                  value: v,
+                  productImageBaseUrl: splash.baseUrls?.productImageUrl,
+                )).isNotEmpty));
+    return any
+        ? KioskSheetSpacing.tileImageVariantHeight
+        : KioskSheetSpacing.tileHeight;
   }
 
   /// Question block + option grid for one group.
@@ -306,6 +328,16 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
       {required bool showImages}) {
     final splash = Provider.of<SplashProvider>(context, listen: false);
     final AddOnGroup? group = page.addOnGroup;
+    final double rowHeight = _sheetTileHeight(context, page);
+    // Same resolution as the summary strip (_YourChoicesRow): the option's
+    // own art only, base URL + file, empty when there is none.
+    String imageOf(AddOns a) =>
+        showImages ? _choiceImageUrl(_addonImageUrl(context, a)) : '';
+    String variationImage(VariationValue v) =>
+        _choiceImageUrl(KioskProductImageHelper.optionCardImageUrl(
+          value: v,
+          productImageBaseUrl: splash.baseUrls?.productImageUrl,
+        ));
 
     if (group != null) {
       final List<int> groupIndexes = [
@@ -339,6 +371,8 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                   selected && !group.isSingle && !addon.isDefault;
               return _SheetOptionTile(
                 u: u,
+                height: rowHeight,
+                image: imageOf(addon),
                 label: addon.name ?? '',
                 price: _sheetPrice(context, addon.effectivePrice),
                 // Options carry no allergen data in the payload yet; the
@@ -413,6 +447,8 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
             }
             return _SheetOptionTile(
               u: u,
+              height: rowHeight,
+              image: showImages ? variationImage(value) : '',
               label: label,
               price: _sheetPrice(context, value.optionPrice ?? 0),
               allergens: const {},
@@ -891,11 +927,19 @@ class _SheetChoiceTile extends StatelessWidget {
 // Option tiles
 // ---------------------------------------------------------------------------
 
-/// Figma "option tile / POS style v5" (2619:2002 / 2619:2025): 772x330, label
-/// + price centred, allergen discs below. With [quantity] set (a selected
-/// multi-pick add-on) it adds the − / + zones and the count badge.
-class _SheetOptionTile extends StatelessWidget {
+/// Figma "option tile / POS style v5" (2619:2002 / 2619:2025): 772 wide,
+/// label + price + allergen discs, − / + zones and the count badge for a
+/// selected multi-pick add-on ([quantity] set).
+///
+/// Two variants, chosen PER OPTION from its own image (resolved by the caller
+/// exactly as the summary strip does):
+/// - [image] non-empty and loading fine → photo box above label/price/allergens;
+/// - empty, or the file fails to load → the 2660 text layout, centred.
+/// [height] is the row height (Figma px) so a mixed group stays uniform.
+class _SheetOptionTile extends StatefulWidget {
   final double u;
+  final double height;
+  final String image;
   final String label;
   final String price;
   final bool selected;
@@ -910,19 +954,38 @@ class _SheetOptionTile extends StatelessWidget {
     required this.price,
     required this.selected,
     required this.onTap,
+    this.height = KioskSheetSpacing.tileHeight,
+    this.image = '',
     this.quantity,
     this.allergens = const {},
     this.onIncrement,
     this.onDecrement,
   });
 
+  /// URLs that failed this session: drawn as text tiles without re-fetching.
+  static final Set<String> failed = <String>{};
+
+  @override
+  State<_SheetOptionTile> createState() => _SheetOptionTileState();
+}
+
+class _SheetOptionTileState extends State<_SheetOptionTile> {
+  bool get _hasImage =>
+      widget.image.isNotEmpty &&
+      !_SheetOptionTile.failed.contains(widget.image);
+
+  void _onImageFailed() {
+    if (_SheetOptionTile.failed.add(widget.image) && mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
+    final double u = widget.u;
     final double w = KioskSheetSpacing.tileWidth * u;
-    final double h = KioskSheetSpacing.tileHeight * u;
+    final double h = widget.height * u;
     final List<KioskAllergen> discs =
-        KioskAllergen.values.where(allergens.contains).toList();
-    final bool counter = quantity != null;
+        KioskAllergen.values.where(widget.allergens.contains).toList();
+    final bool counter = widget.quantity != null;
 
     Widget zone(String asset, VoidCallback? onTap, {required bool left}) =>
         Positioned(
@@ -941,6 +1004,102 @@ class _SheetOptionTile extends StatelessWidget {
           ),
         );
 
+    final Widget labelText = Text(widget.label,
+        textAlign: TextAlign.center,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: KioskTextStyles.optionLabel(u));
+    final Widget priceRow = SizedBox(
+      height: KioskSheetSpacing.tilePriceRow * u,
+      child: Center(
+        child: Text(widget.price,
+            maxLines: 1, style: KioskTextStyles.optionPrice(u)),
+      ),
+    );
+    Widget allergenRow() => SizedBox(
+          height: KioskSheetSpacing.tileAllergen * u,
+          child: discs.isEmpty
+              ? null
+              : Center(
+                  child: _SheetAllergenDiscs(
+                    allergens: discs,
+                    size: KioskSheetSpacing.tileAllergen * u,
+                    glyph: KioskSheetSpacing.tileAllergenGlyph * u,
+                    gap: KioskSheetSpacing.tileAllergenGap * u,
+                  ),
+                ),
+        );
+
+    final double innerW =
+        (KioskSheetSpacing.tileWidth - 2 * KioskSheetSpacing.tilePadH) * u;
+    final List<Widget> content = _hasImage
+        ? [
+            // IMAGE variant: photo box, then two reserved label lines, price,
+            // allergen row — fixed rows so every tile in the row lines up.
+            Positioned(
+              left: KioskSheetSpacing.tilePadH * u,
+              right: KioskSheetSpacing.tilePadH * u,
+              top: KioskSheetSpacing.tileImageTop * u,
+              child: Column(
+                children: [
+                  SizedBox(
+                    width: innerW,
+                    height: KioskSheetSpacing.tileImageHeight * u,
+                    child: CustomImageWidget(
+                      image: widget.image,
+                      width: innerW,
+                      height: KioskSheetSpacing.tileImageHeight * u,
+                      fit: BoxFit.contain,
+                      emptyWhenMissing: true,
+                      filterQuality: FilterQuality.high,
+                      loading: const ColoredBox(color: KioskColors.card),
+                      fallback: _ImageFailedSignal(onFailed: _onImageFailed),
+                    ),
+                  ),
+                  SizedBox(height: KioskSheetSpacing.tileTextGap * u),
+                  SizedBox(
+                    height: KioskSheetSpacing.tileLabelTwoLines * u,
+                    child: Center(child: labelText),
+                  ),
+                  SizedBox(height: KioskSheetSpacing.tileTextGap * u),
+                  priceRow,
+                  SizedBox(height: KioskSheetSpacing.tileTextGap * u),
+                  allergenRow(),
+                ],
+              ),
+            ),
+          ]
+        : [
+            // TEXT variant: the 2660 layout, centred in whatever row height.
+            Positioned.fill(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  KioskSheetSpacing.tilePadH * u,
+                  0,
+                  KioskSheetSpacing.tilePadH * u,
+                  KioskSheetSpacing.tilePadBottom * u,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    labelText,
+                    SizedBox(height: KioskSheetSpacing.tileTextGap * u),
+                    priceRow,
+                  ],
+                ),
+              ),
+            ),
+            if (discs.isNotEmpty)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: (KioskSheetSpacing.tileAllergenTop +
+                        (widget.height - KioskSheetSpacing.tileHeight) / 2) *
+                    u,
+                child: allergenRow(),
+              ),
+          ];
+
     return SizedBox(
       width: w,
       height: h,
@@ -949,74 +1108,30 @@ class _SheetOptionTile extends StatelessWidget {
         children: [
           Positioned.fill(
             child: KioskTap(
-              onTap: onTap,
+              onTap: widget.onTap,
               child: Container(
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   color: KioskColors.card,
                   borderRadius:
                       BorderRadius.circular(KioskSheetSpacing.tileRadius * u),
                   border: Border.all(
-                    color: selected ? KioskColors.ink : KioskColors.cardBorder,
-                    width: (selected
+                    color: widget.selected
+                        ? KioskColors.ink
+                        : KioskColors.cardBorder,
+                    width: (widget.selected
                             ? KioskSheetSpacing.tileBorderSelected
                             : KioskSheetSpacing.tileBorder) *
                         u,
                   ),
                 ),
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          KioskSheetSpacing.tilePadH * u,
-                          0,
-                          KioskSheetSpacing.tilePadH * u,
-                          KioskSheetSpacing.tilePadBottom * u,
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(label,
-                                textAlign: TextAlign.center,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: KioskTextStyles.optionLabel(u)),
-                            SizedBox(height: KioskSheetSpacing.tileTextGap * u),
-                            SizedBox(
-                              height: KioskSheetSpacing.tilePriceRow * u,
-                              child: Center(
-                                child: Text(price,
-                                    maxLines: 1,
-                                    style: KioskTextStyles.optionPrice(u)),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (discs.isNotEmpty)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        top: KioskSheetSpacing.tileAllergenTop * u,
-                        height: KioskSheetSpacing.tileAllergen * u,
-                        child: Center(
-                          child: _SheetAllergenDiscs(
-                            allergens: discs,
-                            size: KioskSheetSpacing.tileAllergen * u,
-                            glyph: KioskSheetSpacing.tileAllergenGlyph * u,
-                            gap: KioskSheetSpacing.tileAllergenGap * u,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                child: Stack(children: content),
               ),
             ),
           ),
           if (counter) ...[
-            zone(Images.kioskSheetMinus, onDecrement, left: true),
-            zone(Images.kioskSheetPlus, onIncrement, left: false),
+            zone(Images.kioskSheetMinus, widget.onDecrement, left: true),
+            zone(Images.kioskSheetPlus, widget.onIncrement, left: false),
             Positioned(
               top: KioskSheetSpacing.tileQtyBadgeTop * u,
               right: KioskSheetSpacing.tileQtyBadgeRight * u,
@@ -1026,7 +1141,7 @@ class _SheetOptionTile extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: const BoxDecoration(
                     color: KioskColors.ink, shape: BoxShape.circle),
-                child: Text('$quantity',
+                child: Text('${widget.quantity}',
                     maxLines: 1, style: KioskTextStyles.optionQty(u)),
               ),
             ),
@@ -1035,6 +1150,27 @@ class _SheetOptionTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Rendered by CustomImageWidget in place of a missing / broken file: tells
+/// the tile (after this frame) to switch to its text layout.
+class _ImageFailedSignal extends StatefulWidget {
+  final VoidCallback onFailed;
+  const _ImageFailedSignal({required this.onFailed});
+
+  @override
+  State<_ImageFailedSignal> createState() => _ImageFailedSignalState();
+}
+
+class _ImageFailedSignalState extends State<_ImageFailedSignal> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => widget.onFailed());
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 /// Figma `option/Cup` / `option/Can`: 1172x860, photo 500x600 over the label,
