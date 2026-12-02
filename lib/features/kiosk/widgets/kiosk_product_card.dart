@@ -462,63 +462,39 @@ class KioskProductCard extends StatelessWidget {
           child: child,
         );
 
-    // Side + bottom fades from the Figma "photo box" (card fill -> clear).
-    Widget fade(Alignment from, Alignment to) => DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: from,
-              end: to,
-              colors: [KioskColors.card, KioskColors.card.withValues(alpha: 0)],
-            ),
-          ),
-        );
-
     final body = SizedBox(
       width: tileWidth,
       height: KioskSpacing.cardHeight * cu,
       child: Stack(
         children: [
-          // Photo box: the visible photo is contained (KioskTrimmedImage drops
-          // the transparent canvas) in the Figma photo column, 627.2 wide.
+          // Photo box: identical fixed height on every card, uniform inner
+          // padding that clears the (i) button, photo contained + centred.
+          // No fades/overlays over the photo (they read as a grey seam on
+          // wide trays); the card shell's ClipRRect bounds it.
           Positioned(
             top: 0,
             left: 0,
             right: 0,
             height: KioskSpacing.photoBoxHeight * cu,
-            child: Stack(
-              children: [
-                Center(
-                  child: Opacity(
-                    opacity: _fade(_oosPhotoOpacity),
-                    child: SizedBox(
-                      width: KioskSpacing.photoWidth * cu,
-                      height: KioskSpacing.photoBoxHeight * cu,
-                      child: KioskTrimmedImage(image: image),
+            child: ClipRect(
+              child: Padding(
+                padding: EdgeInsets.all(KioskSpacing.photoPad * cu),
+                child: Opacity(
+                  opacity: _fade(_oosPhotoOpacity),
+                  child: KioskTrimmedImage(
+                    image: image,
+                    filterQuality: FilterQuality.high,
+                    loading: const ColoredBox(color: KioskColors.card),
+                    fallback: Center(
+                      child: Icon(
+                        Icons.local_cafe_outlined,
+                        size: KioskSpacing.photoFallbackIcon * cu,
+                        color: KioskColors.cardBorder,
+                      ),
                     ),
                   ),
                 ),
-                Positioned(
-                  top: 0,
-                  bottom: 0,
-                  left: KioskSpacing.photoSideFadeLeft * cu,
-                  width: KioskSpacing.photoSideFadeWidth * cu,
-                  child: fade(Alignment.centerLeft, Alignment.centerRight),
-                ),
-                Positioned(
-                  top: 0,
-                  bottom: 0,
-                  right: KioskSpacing.photoSideFadeLeft * cu,
-                  width: KioskSpacing.photoSideFadeWidth * cu,
-                  child: fade(Alignment.centerRight, Alignment.centerLeft),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: KioskSpacing.photoBottomFade * cu,
-                  child: fade(Alignment.bottomCenter, Alignment.topCenter),
-                ),
-              ],
+              ),
             ),
           ),
           at(

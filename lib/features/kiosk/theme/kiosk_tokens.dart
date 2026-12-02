@@ -102,9 +102,14 @@ class KioskSpacing {
   static const double cardBorder = 3;
   static const double photoBoxHeight = 660;
   static const double photoWidth = 627.2;
-  static const double photoSideFadeWidth = 190;
-  static const double photoSideFadeLeft = 141.4;
-  static const double photoBottomFade = 60;
+
+  /// Uniform inner padding of the photo box. Figma has no explicit value (its
+  /// photo relies on the file's transparent margin), so this is the (i)
+  /// button's bottom edge: infoInset + infoSize = 32 + 52.
+  static const double photoPad = infoInset + infoSize;
+
+  /// Missing-photo icon: the allergen icon size, the card's other icon.
+  static const double photoFallbackIcon = allergenIcon;
   static const double dividerTop = 664;
   static const double dividerInset = 48;
   static const double dividerHeight = 2;

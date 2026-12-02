@@ -30,6 +30,14 @@ class CustomImageWidget extends StatelessWidget {
   /// the exact one the grid reads back (memCacheWidth changes the cache key).
   final int? cacheWidth;
 
+  /// Optional overrides (null = the behaviour above, unchanged). [loading]
+  /// replaces the skeleton while downloading; [fallback] replaces the
+  /// placeholder when the file is missing or fails to load (not in
+  /// picture-less mode, which still collapses).
+  final Widget? loading;
+  final Widget? fallback;
+  final FilterQuality filterQuality;
+
   /// When true, a missing / default / failed image renders NOTHING (an empty
   /// slot) instead of the coffee-cup placeholder. Kiosk product surfaces use
   /// this so products without a photo show a clean blank space.
@@ -52,6 +60,9 @@ class CustomImageWidget extends StatelessWidget {
     this.placeholder = '',
     this.useShimmer = false,
     this.cacheWidth,
+    this.loading,
+    this.fallback,
+    this.filterQuality = FilterQuality.low,
     this.emptyWhenMissing = false,
   });
 
@@ -132,14 +143,16 @@ class CustomImageWidget extends StatelessWidget {
           );
 
     // Skeleton shown while the network image is loading (only when requested).
-    final loadingWidget =
-        useShimmer ? shimmerBox(height: height, width: width) : placeholderWidget;
+    final loadingWidget = loading ??
+        (useShimmer ? shimmerBox(height: height, width: width) : placeholderWidget);
+    final Widget failedWidget = fallback ?? placeholderWidget;
 
     // Picture-less device: never fetch. Render the placeholder so any surface
     // not yet collapsed degrades to the static asset instead of a network hit.
-    if (!showProductImages || image.isEmpty || (kIsWeb && isDefaultImage(image)) ||
+    if (!showProductImages) return placeholderWidget;
+    if (image.isEmpty || (kIsWeb && isDefaultImage(image)) ||
         (emptyWhenMissing && _hasNoFile(image))) {
-      return placeholderWidget;
+      return failedWidget;
     }
 
     // Decode at [cacheWidth] (or the display width) instead of the source's full
@@ -162,6 +175,7 @@ class CustomImageWidget extends StatelessWidget {
       width: width,
       fit: fit,
       memCacheWidth: memCacheWidth,
+      filterQuality: filterQuality,
       // Short fade so a cache hit appears almost instantly (no slow pop), and
       // there is no placeholder flash when the widget is rebuilt for a hit.
       fadeInDuration: const Duration(milliseconds: 150),
@@ -170,7 +184,7 @@ class CustomImageWidget extends StatelessWidget {
       // (no preflight), which the CDN's CORS policy answers directly.
       imageRenderMethodForWeb: kIsWeb ? ImageRenderMethodForWeb.HttpGet : ImageRenderMethodForWeb.HtmlImage,
       placeholder: (context, url) => loadingWidget,
-      errorWidget: (context, url, error) => placeholderWidget,
+      errorWidget: (context, url, error) => failedWidget,
     );
   }
 }

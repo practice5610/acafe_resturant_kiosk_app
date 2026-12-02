@@ -26,7 +26,21 @@ class _Bounds {
 
 class KioskTrimmedImage extends StatefulWidget {
   final String image;
-  const KioskTrimmedImage({super.key, required this.image});
+
+  /// Optional (null = existing look; landscape passes none). Forwarded to
+  /// CustomImageWidget: [loading] while downloading / measuring, [fallback]
+  /// for a missing or broken file, [filterQuality] for the draw.
+  final Widget? loading;
+  final Widget? fallback;
+  final FilterQuality filterQuality;
+
+  const KioskTrimmedImage({
+    super.key,
+    required this.image,
+    this.loading,
+    this.fallback,
+    this.filterQuality = FilterQuality.low,
+  });
 
   /// url → bounds (null = could not be read; use plain contain).
   static final Map<String, _Bounds?> _cache = <String, _Bounds?>{};
@@ -139,6 +153,9 @@ class _KioskTrimmedImageState extends State<KioskTrimmedImage> {
         image: widget.image,
         fit: BoxFit.contain,
         useShimmer: true,
+        loading: widget.loading,
+        fallback: widget.fallback,
+        filterQuality: widget.filterQuality,
       );
 
   @override
@@ -180,6 +197,9 @@ class _KioskTrimmedImageState extends State<KioskTrimmedImage> {
                 width: dispW,
                 height: dispH,
                 fit: BoxFit.fill,
+                loading: widget.loading,
+                fallback: widget.fallback,
+                filterQuality: widget.filterQuality,
               ),
             ),
           ],
