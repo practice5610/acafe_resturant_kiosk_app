@@ -1032,7 +1032,11 @@ class _SheetOptionTile extends StatelessWidget {
     final Widget priceRow = SizedBox(
       height: KioskSheetSpacing.tilePriceRow * u,
       child: Center(
-        child: Text(price, maxLines: 1, style: KioskTextStyles.optionPrice(u)),
+        child: Transform.translate(
+          offset: Offset(0, KioskSheetSpacing.swissGlyphShiftEm * 40 * u),
+          child:
+              Text(price, maxLines: 1, style: KioskTextStyles.optionPrice(u)),
+        ),
       ),
     );
 
@@ -1070,11 +1074,15 @@ class _SheetOptionTile extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    Text(label,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: KioskTextStyles.imageOptionLabel(u)),
+                    Transform.translate(
+                      offset: Offset(
+                          0, KioskSheetSpacing.loewGlyphShiftEm * 40 * u),
+                      child: Text(label,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: KioskTextStyles.imageOptionLabel(u)),
+                    ),
                     SizedBox(height: KioskSheetSpacing.imageTextGap * u),
                     priceRow,
                     if (discs.isNotEmpty) ...[
@@ -1103,11 +1111,15 @@ class _SheetOptionTile extends StatelessWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(label,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: KioskTextStyles.optionLabel(u)),
+                    Transform.translate(
+                      offset: Offset(
+                          0, KioskSheetSpacing.loewGlyphShiftEm * 46 * u),
+                      child: Text(label,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: KioskTextStyles.optionLabel(u)),
+                    ),
                     SizedBox(height: KioskSheetSpacing.tileTextGap * u),
                     priceRow,
                   ],
@@ -1141,20 +1153,26 @@ class _SheetOptionTile extends StatelessWidget {
             child: KioskTap(
               onTap: onTap,
               child: Container(
-                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   color: KioskColors.card,
                   borderRadius:
                       BorderRadius.circular(KioskSheetSpacing.tileRadius * u),
+                  // Figma strokes these tiles OUTSIDE the 772x330 / 572x420
+                  // box, so content positions are from the box edge.
                   border: Border.all(
                     color: selected ? KioskColors.ink : KioskColors.cardBorder,
                     width: (selected
                             ? KioskSheetSpacing.tileBorderSelected
                             : KioskSheetSpacing.tileBorder) *
                         u,
+                    strokeAlign: BorderSide.strokeAlignOutside,
                   ),
                 ),
-                child: Stack(children: content),
+                child: ClipRRect(
+                  borderRadius:
+                      BorderRadius.circular(KioskSheetSpacing.tileRadius * u),
+                  child: Stack(children: content),
+                ),
               ),
             ),
           ),

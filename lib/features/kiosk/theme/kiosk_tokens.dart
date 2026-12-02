@@ -290,6 +290,14 @@ class KioskSheetSpacing {
   static const double imageCounterZone = 120;
   static const double imageSignInset = 32; // from the tile edge, both sides
 
+  // Glyph placement compensation, MEASURED against 1:1 Figma exports of
+  // 2675:3995 / 2675:4236: with identical line boxes, Flutter draws Swiss 721
+  // Light 0.1em lower and Loew 0.04em higher than Figma does (font-metric
+  // difference between the two renderers). Applied as a paint-only
+  // translation to the option-tile label / price; layout is untouched.
+  static const double swissGlyphShiftEm = -0.1;
+  static const double loewGlyphShiftEm = 0.04;
+
   // Summary strip overflow (2675:4039 "03a-1 More than 7 choices"): seven
   // tiles, then "+N MORE".
   static const int choicesMaxVisible = 8;
