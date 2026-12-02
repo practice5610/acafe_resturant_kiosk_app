@@ -192,7 +192,8 @@ void main() {
     expect(find.text(unitLabel), findsWidgets,
         reason: 'expected unit $unitLabel; texts=$texts');
     expect(
-      texts.any((t) => t.toUpperCase().contains('CHECK OUT') || t.contains(totalLabel)),
+      // VIEW CART carries the payable total (Figma 2660:893 has no CHECK OUT).
+      texts.any((t) => t.contains(totalLabel)),
       isTrue,
       reason: 'expected checkout total $totalLabel; texts=$texts',
     );
@@ -200,7 +201,7 @@ void main() {
     // The filled cart bar's "+" (add another of the latest item).
     final Finder plus = find.descendant(
       of: find.byType(KioskMenuScreen),
-      matching: find.byIcon(Icons.add),
+      matching: find.text('+'),
     );
     expect(plus, findsOneWidget);
 

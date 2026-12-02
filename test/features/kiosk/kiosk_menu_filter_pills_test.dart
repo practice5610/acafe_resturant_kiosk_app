@@ -84,7 +84,7 @@ Future<void> _fonts() async {
 }
 
 /// The menu's tag row — POPULAR / SIGNATURE / SEASONAL / SPECIALS / PURE /
-/// CEROMONIAL.
+/// CEREMONIAL.
 ///
 /// Landscape used to lay this out as a horizontally scrolling `ListView` so a
 /// second pill line could not take height from the product grid. That clipped
@@ -105,7 +105,7 @@ void main() {
     'SEASONAL',
     'SPECIALS',
     'PURE',
-    'CEROMONIAL',
+    'CEREMONIAL',
   ];
 
   const Map<String, Size> viewports = {

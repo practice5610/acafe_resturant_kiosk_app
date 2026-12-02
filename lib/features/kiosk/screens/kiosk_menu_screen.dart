@@ -13,7 +13,8 @@ import 'package:acafe_customer/features/cart/providers/cart_provider.dart';
 import 'package:acafe_customer/features/category/providers/category_provider.dart';
 import 'package:acafe_customer/features/coupon/providers/coupon_provider.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_deal_banner.dart';
-import 'package:acafe_customer/features/kiosk/widgets/kiosk_filter_chip_style.dart';
+import 'package:acafe_customer/common/widgets/custom_asset_image_widget.dart';
+import 'package:acafe_customer/features/kiosk/widgets/kiosk_trimmed_image.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_product_card.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_menu_image_helper.dart';
@@ -44,34 +45,40 @@ import 'package:acafe_customer/utill/images.dart';
 import 'package:acafe_customer/utill/styles.dart';
 import 'package:provider/provider.dart';
 
+import 'package:acafe_customer/features/kiosk/theme/kiosk_tokens.dart';
+
 // ===========================================================================
-// KIOSK MENU — faithful, fully-responsive port of the Figma "Kiosk 55 inch"
-// design (node 582:9515).
+// KIOSK MENU (PORTRAIT): Figma POS file, node 2660:893 "02 Menu".
 //
-// RESPONSIVENESS MODEL: every size below is taken straight from the Figma
-// artboard (KioskResponsive.designWidth px wide) and scaled by
-// `s = KioskResponsive.scale(width, height)`. Portrait is width-only so the
-// 1080×1920 kiosk is a proportional photocopy. Landscape also fits height
-// (2160 artboard) so a laptop window does not inflate the header and cart bar.
+// RESPONSIVENESS MODEL: one unit `u = width / 2572` (the Figma frame width,
+// [KioskSpacing.frameWidth]). Every size on this screen is a Figma px value
+// times `u`, so a 1080x1920 kiosk is a proportional copy of the frame. The
+// category panel and the product grid scroll independently; the header and
+// the bottom bar stay put. Landscape /menu-kiosk is LandscapeMenuScreen and
+// does not use this file.
 // ===========================================================================
 
-// Static promo/badge colours from the design (page background is KioskUI.pageBg).
-
-// Filter pills from the design: POPULAR / SIGNATURE / SEASONAL / SPECIALS /
-// PURE on the first row, CEROMONIAL alone on the second (spelling as in the
-// Figma source). The labels stay hardcoded; tapping a pill filters the current
-// category to products that have that tag on the product create screen.
+// Filter pills, left to right as in Figma. Tapping one filters the current
+// category to products carrying that tag (normalizeKioskTag maps both the old
+// "CEROMONIAL" and this spelling to the seeded "ceremonial" tag).
 const List<String> _kFilterPillLabels = [
   'POPULAR',
   'SIGNATURE',
   'SEASONAL',
   'SPECIALS',
   'PURE',
+  'CEREMONIAL',
 ];
-const String _kFilterPillSecondRowLabel = 'CEROMONIAL';
 
-/// Portrait chip font size at the 864 reference (font family stays Poppins).
-const double _kChipFont = 12;
+const String _kLogoSvg = 'assets/svg/kiosk_portrait_logo.svg';
+const String _kSearchSvg = 'assets/svg/kiosk_portrait_search.svg';
+const String _kFilterSvg = 'assets/svg/kiosk_portrait_filter.svg';
+
+/// Search / filter ring stroke (Figma Ellipse 13), drawn outside the circle.
+const double _kRingStroke = 6;
+
+/// Flag ring stroke (Figma "Frame"), drawn outside the circle.
+const double _kFlagRingStroke = 5;
 
 /// Removes the overscroll glow/stretch so dragging the grid past its top edge
 /// doesn't paint a grey "shadow" over the page (matches a clean kiosk look).
@@ -250,92 +257,107 @@ class _KioskMenuScreenState extends State<KioskMenuScreen> {
     final KioskTheme theme = context
         .select<KioskAuthProvider, KioskTheme>((a) => a.portraitTheme);
     return Scaffold(
-      backgroundColor: theme.screenBg ?? _MenuSpec.contentBg,
+      backgroundColor: theme.screenBg ?? KioskColors.cream,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
             // `s` = legacy kiosk scale, still used by the deal banner, empty
-            // state and search field internals. `u` = the redesign's unit:
-            // 1 reference px at an 864-wide frame (see [_MenuSpec]).
+            // state and search field internals. `u` = 1 Figma px.
             final double s = KioskLayout.scaleOf(context, constraints);
             final bool landscape =
                 KioskLayout.isLandscape(context, constraints);
-            final double u = _MenuSpec.unit(constraints);
-            return Row(
+            final double u = constraints.maxWidth / KioskSpacing.frameWidth;
+            final double inset = KioskSpacing.pageInset * u;
+            return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _MenuSidebar(u: u, onSelect: _onSelectCategory),
+                _MenuHeader(
+                  u: u,
+                  search: KioskMenuSearch(
+                    s: s,
+                    diameter: KioskSpacing.headerButton * u,
+                    expandedWidth: KioskSpacing.searchExpandedWidth * u,
+                    ringStroke: _kRingStroke * u,
+                    iconAsset: _kSearchSvg,
+                    iconSize: KioskSpacing.searchIcon * u,
+                    open: _searchOpen,
+                    controller: _searchCtrl,
+                    focusNode: _searchFocus,
+                    onOpen: _openSearch,
+                    onClose: _closeSearch,
+                  ),
+                ),
                 Expanded(
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: Stack(
-                          children: [
-                            Positioned.fill(
-                              child: Column(
-                                children: [
-                                  SizedBox(height: _MenuSpec.decoLineTop * u),
-                                  _DecorativeLines(u: u),
-                                  SizedBox(height: 11 * u),
-                                  _CategoryTitle(u: u),
-                                  SizedBox(height: 10 * u),
-                                  Padding(
-                                    padding: EdgeInsets.fromLTRB(
-                                        _MenuSpec.gridPadLeft * u,
-                                        0,
-                                        _MenuSpec.gridPadRight * u,
-                                        0),
-                                    child: _FilterPillsRow(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                        inset, 0, inset, KioskSpacing.barBottom * u),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _CategoryPanel(u: u, onSelect: _onSelectCategory),
+                        SizedBox(width: KioskSpacing.columnGap * u),
+                        Expanded(
+                          child: Stack(
+                            children: [
+                              Positioned.fill(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _FilterPillsRow(
                                       u: u,
                                       selected: _selectedTagPills,
                                       onSelect: (label) => setState(() {
-                                        if (!_selectedTagPills.remove(label)) {
+                                        if (!_selectedTagPills
+                                            .remove(label)) {
                                           _selectedTagPills.add(label);
                                         }
                                       }),
                                     ),
-                                  ),
-                                  SizedBox(height: 16 * u),
-                                  Expanded(
-                                    child: ValueListenableBuilder<
-                                        TextEditingValue>(
-                                      valueListenable: _searchCtrl,
-                                      builder: (context, value, _) =>
-                                          _ProductArea(
-                                        s: s,
-                                        u: u,
-                                        landscape: landscape,
-                                        tagFilters: _selectedTagPills,
-                                        searchQuery: value.text.trim(),
+                                    SizedBox(
+                                        height: KioskSpacing.pillsToGrid * u),
+                                    Expanded(
+                                      child: ValueListenableBuilder<
+                                          TextEditingValue>(
+                                        valueListenable: _searchCtrl,
+                                        builder: (context, value, _) =>
+                                            _ProductArea(
+                                          s: s,
+                                          u: u,
+                                          landscape: landscape,
+                                          tagFilters: _selectedTagPills,
+                                          searchQuery: value.text.trim(),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Positioned(
-                              top: _MenuSpec.headerTop * u,
-                              right: _MenuSpec.headerRight * u,
-                              child: _KioskTopBar(
-                                u: u,
-                                search: KioskMenuSearch(
-                                  s: s,
-                                  diameter: _MenuSpec.headerButton * u,
-                                  expandedWidth: 340 * u,
-                                  flat: true,
-                                  open: _searchOpen,
-                                  controller: _searchCtrl,
-                                  focusNode: _searchFocus,
-                                  onOpen: _openSearch,
-                                  onClose: _closeSearch,
+                                  ],
                                 ),
                               ),
-                            ),
-                          ],
+                              // Figma "fade": page colour rising over the
+                              // grid, solid behind the bottom bar.
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                child: IgnorePointer(
+                                  child: _BottomFade(
+                                    u: u,
+                                    color: theme.screenBg ?? KioskColors.cream,
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                child: _CartBarEntrance(
+                                    child: _CartBar(u: u)),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      _CartBarEntrance(child: _CartBar(s: s, u: u)),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -347,218 +369,117 @@ class _KioskMenuScreenState extends State<KioskMenuScreen> {
   }
 }
 
-/// Every size on this screen is authored against the 864-px-wide portrait
-/// reference and multiplied by [unit], so the real kiosk is a proportional
-/// copy. Height also bounds the unit so a short window never inflates it.
-class _MenuSpec {
-  _MenuSpec._();
-
-  static const double refWidth = 864;
-  static const double refHeight = 1270;
-
-  static double unit(BoxConstraints c) {
-    final double byW = c.maxWidth / refWidth;
-    final double byH = c.maxHeight / refHeight;
-    return byW < byH ? byW : byH;
-  }
-
-  // Colours (sampled from the reference).
-  static const Color sidebarBg = Color(0xFFF9EBD7);
-  static const Color sidebarSelectedBg = Color(0xFFFBF1E4);
-  static const Color sidebarRule = Color(0xFFEADBC4);
-  static const Color contentBg = Color(0xFFF6F5F5);
-  static const Color cardDivider = Color(0xFFEFEFEF);
-  static const Color priceInk = Color(0xFF333333);
-  static const Color ink = Color(0xFF111111);
-  static const Color decoLine = Color(0xFFE6D6D2);
-
-  // Sidebar.
-  static const double sidebarWidth = 208;
-  static const double logoTop = 45;
-  static const double logoWidth = 140;
-  static const double categoryItemHeight = 123;
-  static const double categoryImage = 80;
-
-  // Header buttons.
-  static const double headerButton = 50;
-  static const double headerGap = 10;
-  static const double headerTop = 15;
-  static const double headerRight = 18;
-
-  // Title.
-  static const double decoLineTop = 61;
-  static const double titleSize = 38;
-
-  // Grid.
-  static const double gridPadLeft = 19;
-  static const double gridPadRight = 23;
-  static const double gridGap = 16;
-  static const double cardWidth = 300;
-  static const double cardHeight = 340;
-
-  static List<BoxShadow> softShadow(double u) => [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.06),
-          blurRadius: 10 * u,
-          offset: Offset(0, 2 * u),
-        ),
-      ];
-}
-
-/// One thin short rule above the category title, left of centre.
-class _DecorativeLines extends StatelessWidget {
-  final double u;
-  const _DecorativeLines({required this.u});
-
-  @override
-  Widget build(BuildContext context) {
-    Widget line() =>
-        Container(width: 80 * u, height: 1 * u, color: _MenuSpec.decoLine);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      // Left rule only; the right one sat under the search button. The
-      // trailing spacer keeps the left rule exactly where it was.
-      children: [line(), SizedBox(width: 240 * u + 80 * u)],
-    );
-  }
-}
-
-/// Selected category name, centred (text centre ~108 from the top).
-class _CategoryTitle extends StatelessWidget {
-  final double u;
-  const _CategoryTitle({required this.u});
-
-  @override
-  Widget build(BuildContext context) {
-    final category = context.watch<CategoryProvider>();
-    String name = '';
-    for (final c in category.categoryList ?? const []) {
-      if ('${c.id}' == category.selectedSubCategoryId) {
-        name = c.name ?? '';
-        break;
-      }
-    }
-    return SizedBox(
-      height: 70 * u,
-      child: Center(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24 * u),
-          child: Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: poppinsMedium.copyWith(
-              fontSize: _MenuSpec.titleSize * u,
-              height: 1.2,
-              letterSpacing: 0,
-              color: _MenuSpec.ink,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Top-right header actions: search, language flag, filter — circular white
-/// buttons with a soft shadow. Each keeps its existing action.
-class _KioskTopBar extends StatelessWidget {
+/// Header band (0..372 in Figma): A/CAFÉ wordmark left, search / filter /
+/// language circles right, a 6-px black rule under both.
+class _MenuHeader extends StatelessWidget {
   final double u;
   final Widget search;
-  const _KioskTopBar({required this.u, required this.search});
+  const _MenuHeader({required this.u, required this.search});
 
   @override
   Widget build(BuildContext context) {
-    final double gap = _MenuSpec.headerGap * u;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // OWNERSHIP MOVED TO POS SETTINGS (2026-09-04).
-        //
-        // This lock opened Kiosk manager access, whose Mark-Out-of-Stock
-        // screen was the primary place `product_by_branches.is_available`
-        // got toggled. That flag is now owned by POS Settings -> Products
-        // (and the equivalent Add-ons screen), so the Kiosk lock UI is
-        // disabled pending removal. Commented out rather than deleted so the
-        // entry point is easy to restore if the decision is revisited.
-        //
-        // NOTE: this lock gated the WHOLE Kiosk manager area, not just the
-        // stock screen — sales overview, Z-report close, and transactions
-        // are also unreachable from the Kiosk main screen while it is off.
-        // Everything behind it still exists and still works; only this
-        // entry point is hidden. See KioskManagerProvider and
-        // kiosk_manager_*_screen.dart.
-        //
-        // if (context.watch<KioskAuthProvider>().isPosDevice) ...[
-        //   _CircleIconButton(
-        //       u: u,
-        //       assetPath: Images.managerAccessSvg,
-        //       onTap: () => openKioskManagerAccess(context)),
-        //   SizedBox(width: gap),
-        // ],
-        search,
-        SizedBox(width: gap),
-        _LanguageFlagButton(u: u),
-        SizedBox(width: gap),
-        _CircleIconButton(
-          u: u,
-          icon: Icons.filter_alt,
-          onTap: () => openKioskMenuFilterSheet(context),
-        ),
-      ],
-    );
-  }
-}
-
-/// White 50-px circle with a soft shadow — the shared header button shell.
-class _WhiteCircle extends StatelessWidget {
-  final double u;
-  final VoidCallback onTap;
-  final Widget child;
-  const _WhiteCircle(
-      {required this.u, required this.onTap, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    final double d = _MenuSpec.headerButton * u;
-    return Container(
-      width: d,
-      height: d,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.10),
-            blurRadius: 10 * u,
-            offset: Offset(0, 2 * u),
+    final double inset = KioskSpacing.pageInset * u;
+    final double gap = KioskSpacing.headerButtonGap * u;
+    return SizedBox(
+      height: KioskSpacing.bodyTop * u,
+      child: Stack(
+        children: [
+          Positioned(
+            left: inset,
+            top: KioskSpacing.logoTop * u,
+            child: _LogoTrigger(u: u),
+          ),
+          Positioned(
+            right: inset,
+            top: KioskSpacing.headerTop * u,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                search,
+                SizedBox(width: gap),
+                _RingButton(
+                  diameter: KioskSpacing.headerButton * u,
+                  stroke: _kRingStroke * u,
+                  onTap: () => openKioskMenuFilterSheet(context),
+                  child: CustomAssetImageWidget(
+                    _kFilterSvg,
+                    width: KioskSpacing.filterIcon * u,
+                    height: KioskSpacing.filterIcon * u,
+                  ),
+                ),
+                SizedBox(width: gap),
+                _LanguageFlagButton(u: u),
+              ],
+            ),
+          ),
+          Positioned(
+            left: inset,
+            right: inset,
+            top: KioskSpacing.ruleTop * u,
+            height: KioskSpacing.ruleHeight * u,
+            child: const ColoredBox(color: KioskColors.ink),
           ),
         ],
       ),
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: KioskTap(onTap: onTap, child: Center(child: child)),
-      ),
     );
   }
 }
 
-class _CircleIconButton extends StatelessWidget {
+/// The wordmark doubles as the hidden staff controls the old sidebar footer
+/// carried: on a POS till serving as a kiosk it is the triple-tap way back to
+/// POS (KioskStaffExitTrigger); everywhere else a tap opens the unchanged
+/// logout dropdown + confirmation (KioskLogoutButton).
+class _LogoTrigger extends StatelessWidget {
   final double u;
-  final IconData icon;
-  final VoidCallback onTap;
-  const _CircleIconButton(
-      {required this.u, required this.icon, required this.onTap});
+  const _LogoTrigger({required this.u});
 
   @override
   Widget build(BuildContext context) {
-    return _WhiteCircle(
-      u: u,
+    final Widget logo = CustomAssetImageWidget(
+      _kLogoSvg,
+      width: KioskSpacing.logoWidth * u,
+      height: KioskSpacing.logoHeight * u,
+    );
+    final bool kioskMode = context.select<KioskAuthProvider, bool>(
+        (a) => a.kioskModeActive);
+    return kioskMode
+        ? KioskStaffExitTrigger(child: logo)
+        : KioskLogoutButton(child: logo);
+  }
+}
+
+/// Clear circle with a black ring drawn outside its [diameter] (Figma draws
+/// the header strokes outside the shape).
+class _RingButton extends StatelessWidget {
+  final double diameter;
+  final double stroke;
+  final VoidCallback onTap;
+  final Widget child;
+  const _RingButton({
+    required this.diameter,
+    required this.stroke,
+    required this.onTap,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return KioskTap(
       onTap: onTap,
-      child: Icon(icon, size: 24 * u, color: _MenuSpec.ink),
+      child: Container(
+        width: diameter,
+        height: diameter,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: KioskColors.ink,
+            width: stroke,
+            strokeAlign: BorderSide.strokeAlignOutside,
+          ),
+        ),
+        child: child,
+      ),
     );
   }
 }
@@ -575,15 +496,16 @@ class _LanguageFlagButton extends StatelessWidget {
       (l) => l.languageCode == code,
       orElse: () => AppConstants.languages.first,
     );
-    final double flag = 22 * u;
-    return _WhiteCircle(
-      u: u,
+    final double d = KioskSpacing.flagButton * u;
+    return _RingButton(
+      diameter: d,
+      stroke: _kFlagRingStroke * u,
       onTap: () => openKioskLanguageSheet(context),
       child: ClipOval(
         child: Image.asset(
           language.imageUrl!,
-          width: flag,
-          height: flag,
+          width: d,
+          height: d,
           fit: BoxFit.cover,
           filterQuality: FilterQuality.high,
         ),
@@ -592,8 +514,10 @@ class _LanguageFlagButton extends StatelessWidget {
   }
 }
 
-/// Filter pills (POPULAR … CEROMONIAL) under the title: white pills with a
-/// soft shadow. Same multi-select toggle as before; a lit pill fills ink.
+/// Filter pills: one row, as in Figma. Flutter's Loew metrics run ~1-2%
+/// wider than Figma's, so the row scales down just enough to stay on one
+/// line (never a sideways scroll, which once hid "CEROMO"). Same multi-select
+/// toggle as before; a lit pill is filled black with white text.
 class _FilterPillsRow extends StatelessWidget {
   final double u;
   final Set<String> selected;
@@ -607,22 +531,31 @@ class _FilterPillsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Wrap (not a sideways scroll): on the portrait frame every pill fits on
-    // one line; a narrower window reflows instead of clipping a pill mid-word.
-    final double gap = KioskFilterChipStyle.gap(_kChipFont * u);
-    return Wrap(
-      alignment: WrapAlignment.center,
-      spacing: gap,
-      runSpacing: gap,
-      children: [
-        for (final label in [..._kFilterPillLabels, _kFilterPillSecondRowLabel])
-          _FilterPill(
-            u: u,
-            label: label,
-            selected: selected.contains(label),
-            onTap: () => onSelect(label),
+    final double gap = KioskSpacing.pillGap * u;
+    return Padding(
+      // Figma pills start at x=663, 3 px right of the grid's 660.
+      padding: EdgeInsets.only(left: KioskSpacing.cardBorder * u),
+      child: SizedBox(
+        height: KioskSpacing.pillHeight * u,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (int i = 0; i < _kFilterPillLabels.length; i++) ...[
+                if (i > 0) SizedBox(width: gap),
+                _FilterPill(
+                  u: u,
+                  label: _kFilterPillLabels[i],
+                  selected: selected.contains(_kFilterPillLabels[i]),
+                  onTap: () => onSelect(_kFilterPillLabels[i]),
+                ),
+              ],
+            ],
           ),
-      ],
+        ),
+      ),
     );
   }
 }
@@ -641,127 +574,63 @@ class _FilterPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Shared landscape chip look (KioskFilterChipStyle): black outline, full
-    // pill, transparent, no shadow; selected = black with white text.
-    // Portrait keeps its own font (Poppins 12).
-    final double font = _kChipFont * u;
     return KioskTap(
       onTap: onTap,
       child: Container(
-        padding: KioskFilterChipStyle.padding(font),
-        // Portrait refinement: a hairline outline in soft ink (the shared
-        // 1.2 black read heavy at this size) and light tracking on the caps.
-        decoration: KioskFilterChipStyle.decoration(
-          selected: selected,
-          fontSize: font,
-          borderColor: Colors.black.withValues(alpha: 0.35),
-          borderWidth: (0.8 * u).clamp(0.75, 1.0),
+        height: KioskSpacing.pillHeight * u,
+        padding: EdgeInsets.only(
+          left: KioskSpacing.pillPadLeft * u,
+          right: KioskSpacing.pillPadRight * u,
         ),
-        child: Text(
-          label,
-          style: poppinsMedium.copyWith(
-            fontSize: font,
-            height: 1,
-            letterSpacing: 0.6 * u,
-            color: KioskFilterChipStyle.textColor(selected),
-          ),
+        decoration: BoxDecoration(
+          color: selected ? KioskColors.ink : Colors.transparent,
+          borderRadius: BorderRadius.circular(KioskRadius.pill * u),
+          border: Border.all(
+              color: KioskColors.ink, width: KioskSpacing.pillBorder * u),
+        ),
+        // widthFactor 1: the pill hugs its label instead of filling the row.
+        child: Center(
+          widthFactor: 1,
+          child:
+              Text(label, style: KioskTextStyles.pill(u, selected: selected)),
         ),
       ),
     );
   }
 }
 
-/// Left sidebar: logo, scrolling category list (circular image + label) and
-/// the logout control pinned at the bottom. The list ends above the footer.
-class _MenuSidebar extends StatelessWidget {
+/// Left category panel: outlined cream card holding the scrolling category
+/// list. Runs from the pills' top to the bottom bar's bottom.
+class _CategoryPanel extends StatelessWidget {
   final double u;
   final void Function(int id) onSelect;
-  const _MenuSidebar({required this.u, required this.onSelect});
+  const _CategoryPanel({required this.u, required this.onSelect});
 
   @override
   Widget build(BuildContext context) {
     final KioskTheme theme = context
         .select<KioskAuthProvider, KioskTheme>((a) => a.portraitTheme);
     return Container(
-      width: _MenuSpec.sidebarWidth * u,
-      color: theme.sidebarBg ?? _MenuSpec.sidebarBg,
-      child: Column(
-        children: [
-          SizedBox(height: _MenuSpec.logoTop * u),
-          // On a POS till serving as a kiosk, three quick taps on the brand
-          // are the staff way back to POS; inert everywhere else.
-          KioskStaffExitTrigger(
-            child: SizedBox(
-              width: _MenuSpec.logoWidth * u,
-              child: FittedBox(
-                fit: BoxFit.contain,
-                child: Text(
-                  'A/CAFÉ',
-                  style: loewExtraBold.copyWith(
-                    fontSize: 40,
-                    height: 1,
-                    letterSpacing: 0.5,
-                    color: _MenuSpec.ink,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SizedBox(height: 24 * u),
-          Expanded(child: _CategoryRail(u: u, onSelect: onSelect)),
-          _SidebarLogout(u: u),
-        ],
+      width: KioskSpacing.panelWidth * u,
+      decoration: BoxDecoration(
+        color: theme.sidebarBg ?? KioskColors.card,
+        borderRadius: BorderRadius.circular(KioskRadius.panel * u),
+        border: Border.all(
+            color: KioskColors.cardBorder,
+            width: KioskSpacing.panelBorder * u),
       ),
+      clipBehavior: Clip.antiAlias,
+      child: _CategoryRail(u: u, onSelect: onSelect),
     );
   }
 }
 
-/// The existing kiosk logout (same dropdown + confirmation, same kiosk-mode
-/// hiding) dressed as the sidebar footer: rule, icon, "Logout".
-class _SidebarLogout extends StatelessWidget {
-  final double u;
-  const _SidebarLogout({required this.u});
-
-  @override
-  Widget build(BuildContext context) {
-    final Color ink = context.select<KioskAuthProvider, KioskTheme>(
-                (a) => a.portraitTheme).sidebarText ??
-        _MenuSpec.ink;
-    return KioskLogoutButton(
-      child: Container(
-        width: _MenuSpec.sidebarWidth * u,
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: _MenuSpec.sidebarRule, width: 1 * u),
-          ),
-        ),
-        padding: EdgeInsets.only(top: 16 * u, bottom: 24 * u),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.logout, size: 22 * u, color: ink),
-            SizedBox(height: 4 * u),
-            Text(
-              'Logout',
-              style: poppinsMedium.copyWith(
-                fontSize: 12 * u,
-                height: 1.2,
-                color: ink,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Category list. Each row: 80-px circular category image with the label 8
-/// below; the selected row gets a full-width lighter-cream band.
+/// Category list. Each row: the category photo (290 box, contained) with its
+/// name under it; the selected row gets a black rounded outline.
 ///
 /// The image follows the per-device "Show Category Images" Kiosk Setting and
-/// the picture-less device mode, exactly as the old rail did: when either is
-/// off, the row shows the label alone (no image fetched).
+/// the picture-less device mode, exactly as before: when either is off, the
+/// row shows the label alone (no image fetched).
 class _CategoryRail extends StatelessWidget {
   final double u;
   final void Function(int id) onSelect;
@@ -785,7 +654,10 @@ class _CategoryRail extends StatelessWidget {
         return ScrollConfiguration(
           behavior: const _NoGlowScrollBehavior(),
           child: ListView.builder(
-            padding: EdgeInsets.only(bottom: 8 * u),
+            padding: EdgeInsets.only(
+              top: KioskSpacing.panelPadTop * u,
+              bottom: KioskSpacing.panelPadTop * u,
+            ),
             itemCount: categories.length,
             itemBuilder: (context, index) {
               final c = categories[index];
@@ -826,63 +698,100 @@ class _RailItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double d = _MenuSpec.categoryImage * u;
     final KioskTheme theme = context
         .select<KioskAuthProvider, KioskTheme>((a) => a.portraitTheme);
-    final label = Text(
-      name,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      textAlign: TextAlign.center,
-      style: poppinsMedium.copyWith(
-        fontSize: 12 * u,
-        height: 1.25,
-        color: theme.sidebarText ?? _MenuSpec.ink,
-        fontWeight: theme.sidebarBold == true ? FontWeight.w700 : null,
+    final Color ink = theme.sidebarText ?? KioskColors.ink;
+    final TextStyle style = KioskTextStyles.railLabel(u).copyWith(
+      color: ink,
+      fontWeight: theme.sidebarBold == false ? FontWeight.w500 : null,
+    );
+    final double photo = KioskSpacing.railPhoto * u;
+    final label = SizedBox(
+      width: KioskSpacing.railLabelWidth * u,
+      child: Text(
+        name.toUpperCase(),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: style,
       ),
     );
-    return Material(
-      // With a themed sidebar the fixed cream band would clash with the chosen
-      // colours, so the highlight becomes a shade of the sidebar colour (nudged
-      // toward the label colour). No theme = the built-in cream, unchanged.
-      color: !selected
-          ? Colors.transparent
-          : theme.sidebarBg == null
-              ? _MenuSpec.sidebarSelectedBg
-              : Color.lerp(
-                  theme.sidebarBg, theme.sidebarText ?? _MenuSpec.ink, 0.14),
-      child: KioskTap(
-        onTap: onTap,
-        child: SizedBox(
-          height: showImage ? _MenuSpec.categoryItemHeight * u : 56 * u,
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 10 * u),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (showImage) ...[
-                  ClipOval(
-                    child: SizedBox(
-                      width: d,
-                      height: d,
-                      child: imageUrl == null
-                          ? const ColoredBox(color: Colors.white)
-                          : CustomImageWidget(
-                              image: imageUrl!,
-                              placeholder: Images.placeholderImage,
-                              emptyWhenMissing: true,
-                              fit: BoxFit.cover,
-                            ),
-                    ),
+
+    return KioskTap(
+      onTap: onTap,
+      child: SizedBox(
+        height: (showImage
+                ? KioskSpacing.railItemHeight
+                : KioskSpacing.railItemTextOnlyHeight) *
+            u,
+        child: Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            if (selected)
+              Positioned(
+                left: KioskSpacing.railActiveInsetH * u,
+                right: KioskSpacing.railActiveInsetH * u,
+                top: KioskSpacing.railActiveInsetV * u,
+                bottom: KioskSpacing.railActiveInsetV * u,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius:
+                        BorderRadius.circular(KioskRadius.railActive * u),
+                    border: Border.all(
+                        color: ink, width: KioskSpacing.railActiveBorder * u),
                   ),
-                  SizedBox(height: 8 * u),
-                ],
-                label,
-              ],
+                ),
+              ),
+            if (showImage) ...[
+              Positioned(
+                top: KioskSpacing.railPhotoTop * u,
+                width: photo,
+                height: photo,
+                child: imageUrl == null
+                    ? const SizedBox.shrink()
+                    : CustomImageWidget(
+                        image: imageUrl!,
+                        placeholder: Images.placeholderImage,
+                        emptyWhenMissing: true,
+                        fit: BoxFit.contain,
+                      ),
+              ),
+              Positioned(top: KioskSpacing.railLabelTop * u, child: label),
+            ] else
+              Positioned.fill(child: Center(child: label)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Figma "fade" (top 3870, 660 tall): clear -> page colour at 38%, solid to
+/// the frame bottom. Here: the 301 px above the bar, then solid behind it.
+class _BottomFade extends StatelessWidget {
+  final double u;
+  final Color color;
+  const _BottomFade({required this.u, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: KioskSpacing.barFadeHeight * u,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [color.withValues(alpha: 0), color, color],
+              stops: const [0, KioskSpacing.barFadeSolidStop, 1],
             ),
           ),
         ),
-      ),
+        Container(height: KioskSpacing.barHeight * u, color: color),
+      ],
     );
   }
 }
@@ -1024,7 +933,7 @@ class _EmptyProductArea extends StatelessWidget {
 }
 
 /// Menu grid geometry: the device's per-category column count (see
-/// [_MenuGridGeometry.resolve]); the 300×340 reference card is scaled to the
+/// [_MenuGridGeometry.resolve]); the 912x1040 Figma card is scaled to the
 /// column width, so 2 and 3 per row are the same design at different sizes.
 class _MenuGridGeometry {
   final int columns;
@@ -1042,10 +951,10 @@ class _MenuGridGeometry {
     required bool showImages,
     int? columnsOverride,
   }) {
-    final double gap = _MenuSpec.gridGap * u;
-    final EdgeInsets padding = EdgeInsets.fromLTRB(
-        _MenuSpec.gridPadLeft * u, 4 * u, _MenuSpec.gridPadRight * u, 24 * u);
-    final double inner = areaWidth - padding.horizontal;
+    final double gap = KioskSpacing.gridGap * u;
+    // Bottom room so the last row can scroll clear of the bar and half the fade.
+    final EdgeInsets padding = EdgeInsets.only(
+        bottom: (KioskSpacing.barHeight + KioskSpacing.barFadeHeight / 2) * u);
     // Column count = the pre-redesign logic, unchanged: the admin's
     // per-device, per-category "Products Per Row" override when one is stored,
     // else the responsive count (min 3). The admin form treats 3 as "automatic"
@@ -1053,14 +962,14 @@ class _MenuGridGeometry {
     // it), so a category set to 3 arrives here as NO override -- the fallback
     // must stay the responsive count, never a hardcoded 2.
     final int columns = KioskProductGridGeometry.resolve(
-      areaWidth: inner,
+      areaWidth: areaWidth,
       gap: gap,
       showImages: showImages,
       columnsOverride: columnsOverride,
     ).columns;
-    final double tileWidth = (inner - gap * (columns - 1)) / columns;
+    final double tileWidth = (areaWidth - gap * (columns - 1)) / columns;
     final double tileHeight = showImages
-        ? tileWidth * (_MenuSpec.cardHeight / _MenuSpec.cardWidth)
+        ? tileWidth * (KioskSpacing.cardHeight / KioskSpacing.cardWidth)
         : tileWidth * 0.34;
     return _MenuGridGeometry._(columns, gap, tileWidth, tileHeight, padding);
   }
@@ -1116,8 +1025,7 @@ class _ProductGrid extends StatelessWidget {
             );
 
         // Rows, not a fixed-extent grid: each row is as tall as its tallest
-        // card (content-sized cards), rows may differ, and a short last row
-        // keeps its column width, left aligned.
+        // card, and a short last row keeps its column width, left aligned.
         Widget cardRows(List<Product> list) {
           final int rowCount = (list.length + columns - 1) ~/ columns;
           return SliverList(
@@ -1159,34 +1067,30 @@ class _ProductGrid extends StatelessWidget {
               final int splitAt = showPromo ? firstCount : products.length;
               final List<Product> rest =
                   showPromo ? remaining : const <Product>[];
-              final EdgeInsets pad = geo.padding;
 
               return CustomScrollView(
                 slivers: [
-                  SliverPadding(
-                    padding:
-                        EdgeInsets.fromLTRB(pad.left, pad.top, pad.right, 0),
-                    sliver: cardRows(products.sublist(0, splitAt)),
-                  ),
+                  cardRows(products.sublist(0, splitAt)),
                   if (showPromo)
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          pad.left,
-                          geo.gap,
-                          pad.right,
-                          rest.isNotEmpty ? geo.gap : 0,
+                        padding: EdgeInsets.only(
+                          top: geo.gap,
+                          bottom: rest.isNotEmpty ? geo.gap : 0,
                         ),
-                        child: KioskDealPromoBanner(s: s, deals: deals),
+                        // Figma "image 44": full-width, 35 radius. The deal
+                        // artwork keeps its own aspect (see
+                        // KioskDealBannerGeometry) so it is never cropped.
+                        child: ClipRRect(
+                          borderRadius:
+                              BorderRadius.circular(KioskRadius.banner * u),
+                          child: KioskDealPromoBanner(s: s, deals: deals),
+                        ),
                       ),
                     ),
-                  if (rest.isNotEmpty)
-                    SliverPadding(
-                      padding:
-                          EdgeInsets.only(left: pad.left, right: pad.right),
-                      sliver: cardRows(rest),
-                    ),
-                  SliverToBoxAdapter(child: SizedBox(height: pad.bottom)),
+                  if (rest.isNotEmpty) cardRows(rest),
+                  SliverToBoxAdapter(
+                      child: SizedBox(height: geo.padding.bottom)),
                 ],
               );
             },
@@ -1197,9 +1101,9 @@ class _ProductGrid extends StatelessWidget {
   }
 }
 
-/// Loading skeleton for the product grid: shimmering white cards laid out with
-/// the exact same geometry as [_ProductGrid], so the switch from skeleton →
-/// real products is a seamless in-place swap (no size jump).
+/// Loading skeleton for the product grid: shimmering cards laid out with the
+/// exact same geometry as [_ProductGrid], so the switch from skeleton to real
+/// products is a seamless in-place swap (no size jump).
 class _ProductGridSkeleton extends StatelessWidget {
   final double u;
   const _ProductGridSkeleton({required this.u});
@@ -1236,12 +1140,13 @@ class _SkeletonCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double cu = tileWidth / _MenuSpec.cardWidth;
+    final double cu = tileWidth / KioskSpacing.cardWidth;
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14 * cu),
-        boxShadow: _MenuSpec.softShadow(cu),
+        color: KioskColors.card,
+        borderRadius: BorderRadius.circular(KioskRadius.card * cu),
+        border: Border.all(
+            color: KioskColors.cardBorder, width: KioskSpacing.cardBorder * cu),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -1251,47 +1156,39 @@ class _SkeletonCard extends StatelessWidget {
         children: [
           if (showImages) ...[
             Padding(
-              padding: EdgeInsets.all(12 * cu),
+              padding: EdgeInsets.all(KioskSpacing.dividerInset * cu),
               child: SizedBox(
-                height: 171 * cu,
+                height: (KioskSpacing.dividerTop -
+                        KioskSpacing.dividerInset * 2) *
+                    cu,
                 child: CustomImageWidget.shimmerBox(),
               ),
             ),
-            Container(height: 1 * cu, color: _MenuSpec.cardDivider),
-            SizedBox(height: 14 * cu),
+            Container(
+                height: KioskSpacing.dividerHeight * cu,
+                margin: EdgeInsets.symmetric(
+                    horizontal: KioskSpacing.dividerInset * cu),
+                color: KioskColors.cardDivider),
+            SizedBox(
+                height: (KioskSpacing.nameTop -
+                        KioskSpacing.dividerTop -
+                        KioskSpacing.dividerHeight) *
+                    cu),
           ],
           Center(
-            child:
-                CustomImageWidget.shimmerBox(width: 180 * cu, height: 18 * cu),
+            child: CustomImageWidget.shimmerBox(
+                width: 540 * cu, height: KioskSpacing.nameHeight * cu),
           ),
-          SizedBox(height: 10 * cu),
+          SizedBox(height: KioskSpacing.nameInset * cu),
           Center(
-            child:
-                CustomImageWidget.shimmerBox(width: 80 * cu, height: 16 * cu),
+            child: CustomImageWidget.shimmerBox(
+                width: 240 * cu, height: KioskSpacing.priceHeight * cu),
           ),
         ],
       ),
     );
   }
 }
-
-// Dark button fill + white text used by the filled cart bar.
-const Color _kDarkButton = Color(0xFF1E1E1E);
-const Color _kCreamText = Color(0xFFFFFFFF);
-
-/// White rounded card with the screen's soft shadow — cart bar surfaces.
-BoxDecoration _cartSurface(double u, {Color color = Colors.white}) =>
-    BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(16 * u),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.08),
-          blurRadius: 16 * u,
-          offset: Offset(0, 4 * u),
-        ),
-      ],
-    );
 
 /// Slides the cart bar in from the left (left -> right) when the menu is shown,
 /// and again each time the menu is returned to from a screen pushed over it
@@ -1360,15 +1257,14 @@ class _CartBarEntranceState extends State<_CartBarEntrance>
       ClipRect(child: SlideTransition(position: _offset, child: widget.child));
 }
 
-/// Cart bar at the bottom of the CONTENT column (never over the sidebar or
-/// its logout). Two states, unchanged:
-///  • empty  → a single "CART / € 0.00" bar.
-///  • filled → the latest item on the left and VIEW CART (with the item
-///    count) over CHECK OUT (with the total) on the right.
+/// Bottom bar (Figma btn-combo + btn-view-cart, 320 tall, 28 apart).
+///  • empty  → VIEW CART with the total, full width.
+///  • filled → the latest item on the left (Figma combo-card layout, "+" adds
+///    another) and VIEW CART with the total and item count on the right.
+/// Check-out stays on the cart screen, one tap away.
 class _CartBar extends StatelessWidget {
-  final double s;
   final double u;
-  const _CartBar({required this.s, required this.u});
+  const _CartBar({required this.u});
 
   @override
   Widget build(BuildContext context) {
@@ -1381,21 +1277,25 @@ class _CartBar extends StatelessWidget {
         final double total =
             kioskPayableTotal(cartList, couponProvider.discount ?? 0);
         final int count = kioskCartItemCount(cartList);
+        final Widget viewCart = _ViewCartButton(u: u, total: total, count: count);
 
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            _MenuSpec.gridPadLeft * u,
-            8 * u,
-            _MenuSpec.gridPadRight * u,
-            16 * u,
-          ),
+        return SizedBox(
+          height: KioskSpacing.barHeight * u,
           child: count == 0
-              ? _EmptyCartBar(u: u, total: total)
-              : _FilledCartBar(
-                  u: u,
-                  total: total,
-                  count: count,
-                  cartList: cartList,
+              ? viewCart
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _LatestItemCard(
+                        u: u,
+                        cart: cartList.isNotEmpty ? cartList.last : null,
+                        index: cartList.length - 1,
+                      ),
+                    ),
+                    SizedBox(width: KioskSpacing.cartGap * u),
+                    Expanded(child: viewCart),
+                  ],
                 ),
         );
       },
@@ -1403,121 +1303,46 @@ class _CartBar extends StatelessWidget {
   }
 }
 
-class _EmptyCartBar extends StatelessWidget {
-  final double u;
-  final double total;
-  const _EmptyCartBar({required this.u, required this.total});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 64 * u,
-      decoration: _cartSurface(u),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16 * u),
-        clipBehavior: Clip.antiAlias,
-        child: KioskTap(
-          onTap: () => openKioskCart(context),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 28 * u),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                '${(getTranslated('cart', context) ?? 'CART').toUpperCase()} / ${PriceConverterHelper.convertPrice(total)}',
-                style: poppinsMedium.copyWith(
-                    fontSize: 20 * u, height: 1.2, color: _MenuSpec.ink),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FilledCartBar extends StatelessWidget {
-  final double u;
-  final double total;
-  final int count;
-  final List<CartModel?> cartList;
-  const _FilledCartBar({
-    required this.u,
-    required this.total,
-    required this.count,
-    required this.cartList,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    // The most recently added item is shown on the left.
-    final CartModel? latest = cartList.isNotEmpty ? cartList.last : null;
-    return SizedBox(
-      height: 136 * u,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-              flex: 47,
-              child: _LatestItemCard(
-                  u: u, cart: latest, index: cartList.length - 1)),
-          SizedBox(width: 12 * u),
-          Expanded(
-            flex: 44,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: _ViewCartButton(u: u, count: count)),
-                SizedBox(height: 8 * u),
-                Expanded(child: _CheckoutButton(u: u, total: total)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _ViewCartButton extends StatelessWidget {
   final double u;
+  final double total;
   final int count;
-  const _ViewCartButton({required this.u, required this.count});
+  const _ViewCartButton(
+      {required this.u, required this.total, required this.count});
 
   @override
   Widget build(BuildContext context) {
-    final double badge = 24 * u;
-    return Container(
-      decoration: _cartSurface(u),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16 * u),
-        clipBehavior: Clip.antiAlias,
-        child: KioskTap(
-          onTap: () => openKioskCart(context),
-          child: Center(
+    final double badge = KioskSpacing.cartCount * u;
+    final String label =
+        (getTranslated('view_cart', context) ?? 'VIEW CART').toUpperCase();
+    return Material(
+      color: KioskColors.ink,
+      borderRadius: BorderRadius.circular(KioskRadius.bar * u),
+      clipBehavior: Clip.antiAlias,
+      child: KioskTap(
+        onTap: () => openKioskCart(context),
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  (getTranslated('view_cart', context) ?? 'VIEW CART')
-                      .toUpperCase(),
-                  style: poppinsMedium.copyWith(
-                      fontSize: 16 * u, height: 1.2, color: _MenuSpec.ink),
+                  '$label ${PriceConverterHelper.convertPrice(total)}',
+                  style: KioskTextStyles.viewCart(u),
                 ),
-                SizedBox(width: 10 * u),
-                Container(
-                  width: badge,
-                  height: badge,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                      color: _kDarkButton, shape: BoxShape.circle),
-                  child: Text(
-                    '$count',
-                    style: poppinsMedium.copyWith(
-                        fontSize: 12 * u, height: 1, color: _kCreamText),
+                if (count > 0) ...[
+                  SizedBox(width: KioskSpacing.cartGap * u),
+                  Container(
+                    width: badge,
+                    height: badge,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(
+                        color: KioskColors.onInk, shape: BoxShape.circle),
+                    child: Text('$count',
+                        style: KioskTextStyles.cartCount(u)),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -1527,54 +1352,9 @@ class _ViewCartButton extends StatelessWidget {
   }
 }
 
-class _CheckoutButton extends StatelessWidget {
-  final double u;
-  final double total;
-  const _CheckoutButton({required this.u, required this.total});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: _cartSurface(u, color: _kDarkButton),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16 * u),
-        clipBehavior: Clip.antiAlias,
-        child: KioskTap(
-          onTap: () => openKioskCheckout(context),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 12 * u),
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      (getTranslated('check_out', context) ?? 'CHECK OUT')
-                          .toUpperCase(),
-                      style: poppinsMedium.copyWith(
-                          fontSize: 16 * u, height: 1.2, color: _kCreamText),
-                    ),
-                    SizedBox(width: 12 * u),
-                    Text(
-                      PriceConverterHelper.convertPrice(total),
-                      style: poppinsMedium.copyWith(
-                          fontSize: 16 * u, height: 1.2, color: _kCreamText),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The most recently added cart item shown on the left of the filled cart bar:
-/// its image, name and price, with a "+" to add another of the same item.
+/// The most recently added cart item, laid out like the Figma combo card:
+/// photo left, name (Scotch, right-aligned) top right, price + "+" bottom
+/// right. Tap opens the cart; "+" adds another of the same item.
 class _LatestItemCard extends StatelessWidget {
   final double u;
   final CartModel? cart;
@@ -1603,94 +1383,77 @@ class _LatestItemCard extends StatelessWidget {
     final String title = isDeal
         ? (cart?.dealTitle ?? product?.name ?? '')
         : (product?.name ?? '');
-    final double plus = 32 * u;
-    return Container(
-      decoration: _cartSurface(u),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16 * u),
-        clipBehavior: Clip.antiAlias,
-        child: KioskTap(
-          onTap: () => openKioskCart(context),
-          child: Stack(
-            children: [
-              Padding(
-                padding: EdgeInsets.all(12 * u),
-                child: Row(
-                  children: [
-                    // Latest product image (square). Dropped on a
-                    // picture-less device so the text takes the full width.
-                    if (showImages) ...[
-                      AspectRatio(
-                        aspectRatio: 1,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(12 * u),
-                          child: CustomImageWidget(
-                            emptyWhenMissing: true,
-                            placeholder: Images.placeholderImage,
-                            image: image,
-                            fit: BoxFit.contain,
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: 12 * u),
-                    ],
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: poppinsMedium.copyWith(
-                                fontSize: 15 * u,
-                                height: 1.25,
-                                color: _MenuSpec.ink),
-                          ),
-                          SizedBox(height: 4 * u),
-                          Text(
-                            PriceConverterHelper.convertPrice(unitPrice),
-                            style: poppinsRegular.copyWith(
-                                fontSize: 14 * u,
-                                height: 1.2,
-                                color: _MenuSpec.priceInk),
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(width: plus + 4 * u), // room for the "+".
-                  ],
-                ),
-              ),
-              // "+" — add another of this item.
+    final double plus = KioskSpacing.comboPlus * u;
+    // Title column: from the end of the photo column to the right inset.
+    final double photoRight =
+        (KioskSpacing.comboPhotoLeft + KioskSpacing.comboPhotoWidth) * u;
+
+    return Material(
+      color: KioskColors.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(KioskRadius.bar * u),
+        side: BorderSide(
+            color: KioskColors.comboBorder,
+            width: KioskSpacing.comboBorder * u),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: KioskTap(
+        onTap: () => openKioskCart(context),
+        child: Stack(
+          children: [
+            // Photo. Dropped on a picture-less device.
+            if (showImages)
               Positioned(
-                right: 12 * u,
-                bottom: 12 * u,
-                child: Material(
-                  color: _kDarkButton,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: KioskTap(
-                    onTap: product == null
-                        ? null
-                        : () =>
-                            Provider.of<CartProvider>(context, listen: false)
-                                .onUpdateCartQuantity(
-                                    index: index,
-                                    product: product,
-                                    isRemove: false),
-                    child: SizedBox(
-                      width: plus,
-                      height: plus,
-                      child: Icon(Icons.add, color: _kCreamText, size: 20 * u),
+                left: KioskSpacing.comboPadLeft * u,
+                top: KioskSpacing.comboTitleTop * u,
+                bottom: KioskSpacing.comboTitleTop * u,
+                right: (KioskSpacing.cardWidth - photoRight / u) * u,
+                child: KioskTrimmedImage(image: image),
+              ),
+            Positioned(
+              top: KioskSpacing.comboTitleTop * u,
+              right: KioskSpacing.comboTitleRight * u,
+              left: showImages ? photoRight : KioskSpacing.comboPadLeft * u,
+              child: Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.right,
+                style: KioskTextStyles.comboTitle(u),
+              ),
+            ),
+            Positioned(
+              top: KioskSpacing.comboPriceTop * u,
+              right: KioskSpacing.comboPriceRight * u,
+              child: Text(
+                PriceConverterHelper.convertPrice(unitPrice),
+                style: KioskTextStyles.comboPrice(u),
+              ),
+            ),
+            Positioned(
+              top: KioskSpacing.comboPlusTop * u,
+              right: KioskSpacing.comboPlusRight * u,
+              child: Material(
+                color: KioskColors.ink,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: KioskTap(
+                  onTap: product == null
+                      ? null
+                      : () => Provider.of<CartProvider>(context, listen: false)
+                          .onUpdateCartQuantity(
+                              index: index, product: product, isRemove: false),
+                  child: SizedBox(
+                    width: plus,
+                    height: plus,
+                    child: Center(
+                      child: Text('+', style: KioskTextStyles.comboPlus(u)),
                     ),
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
