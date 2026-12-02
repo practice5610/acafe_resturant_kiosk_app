@@ -1169,6 +1169,9 @@ class _YourChoicesRow extends StatelessWidget {
   /// drawn by this builder (the sheet's own tile) and the row starts at the
   /// left edge instead of being centred. Null keeps the original look.
   final Widget Function(_ChoiceEntry entry)? sheetTile;
+
+  /// Tiles shown before the "+N" overflow (default [_maxVisible]).
+  final int? maxVisible;
   const _YourChoicesRow({
     required this.s,
     required this.steps,
@@ -1178,6 +1181,7 @@ class _YourChoicesRow extends StatelessWidget {
     required this.productProvider,
     required this.onStepTap,
     this.sheetTile,
+    this.maxVisible,
   });
 
   /// At most this many tiles sit in the row; the rest fold into a "+N" tile.
@@ -1191,21 +1195,21 @@ class _YourChoicesRow extends StatelessWidget {
 
     // Cap at six: when there are more, the sixth slot becomes a black "+N"
     // overflow tile that opens the full list.
-    final bool overflowing = tiles.length > _maxVisible;
+    final int cap = maxVisible ?? _maxVisible;
+    final bool overflowing = tiles.length > cap;
     final List<Widget> children = [];
-    final int inlineCount = overflowing ? _maxVisible - 1 : tiles.length;
+    final int inlineCount = overflowing ? cap - 1 : tiles.length;
     for (int i = 0; i < inlineCount; i++) {
-      children.add(sheetTile?.call(tiles[i]) ?? _ChoiceTile(s: s, entry: tiles[i]));
+      children
+          .add(sheetTile?.call(tiles[i]) ?? _ChoiceTile(s: s, entry: tiles[i]));
     }
     if (overflowing) {
       final int hidden = tiles.length - inlineCount;
-      children.add(_ChoiceTile(
-        s: s,
-        entry: _ChoiceEntry.overflow(
-          count: hidden,
-          onTap: () => _showAllChoices(context, tiles),
-        ),
-      ));
+      final _ChoiceEntry more = _ChoiceEntry.overflow(
+        count: hidden,
+        onTap: () => _showAllChoices(context, tiles),
+      );
+      children.add(sheetTile?.call(more) ?? _ChoiceTile(s: s, entry: more));
     }
 
     return Row(

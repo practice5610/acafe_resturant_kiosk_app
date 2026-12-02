@@ -272,24 +272,27 @@ class KioskSheetSpacing {
   static const double tileQtyBadgeTop = -18;
   static const double tileQtyBadgeRight = -12; // 720 + 64 - 772
 
-  // Image variant of the compact tile. Figma 2660 has no image tile, so this
-  // keeps every 2660 value (width, paddings, gaps, label/price/allergen
-  // rows) and stacks a photo box above the label. The photo box is the
-  // summary tile's image size (choiceImage); the label always reserves two
-  // lines so tiles in a row share one height. A group with any imaged
-  // option uses this height for all its tiles (text tiles centre in it).
-  static const double tileImageTop = tilePadBottom;
-  static const double tileImageHeight = choiceImage;
-  static const double tileLabelTwoLines = 46 * 1.02 * 2;
-  static const double tileImageVariantHeight = tileImageTop +
-      tileImageHeight +
-      tileTextGap +
-      tileLabelTwoLines +
-      tileTextGap +
-      tilePriceRow +
-      tileTextGap +
-      tileAllergen +
-      tilePadBottom;
+  // IMAGE grid (Figma 2675:3799 "03a Add extras, with photos"): used for
+  // a whole group when any of its options has art.
+  static const double imageTileColumns = 4;
+  static const double imageTileWidth = 572;
+  static const double imageTileHeight = 420;
+  static const double imagePhotoLeft = 136;
+  static const double imagePhotoTop = 20;
+  static const double imagePhotoWidth = 300;
+  static const double imagePhotoHeight = 190;
+  static const double imageTextTop = 214;
+  static const double imageTextPadTop = 20;
+  static const double imageTextPadH = 18;
+  static const double imageTextGap = 6;
+  static const double imageAllergen = 56;
+  static const double imageAllergenGlyph = 32; // 36.571 x 56/64 instance scale
+  static const double imageCounterZone = 120;
+  static const double imageSignInset = 32; // from the tile edge, both sides
+
+  // Summary strip overflow (2675:4039 "03a-1 More than 7 choices"): seven
+  // tiles, then "+N MORE".
+  static const int choicesMaxVisible = 8;
 
   // Large image card (cup / can, 2 across).
   static const double cardColumns = 2;
@@ -422,6 +425,14 @@ class KioskTextStyles {
 
   /// Helper line ("Choose up to 1") — Swiss 721 Light 50.
   static TextStyle helper(double u) => _s(swiss721Light, 50, u);
+
+  /// Image-grid option label — Loew ExtraBold 40, line-height 1.02.
+  static TextStyle imageOptionLabel(double u) =>
+      _s(loewExtraBold, 40, u, height: 1.02);
+
+  /// Summary "+N" — Loew ExtraBold 57.75.
+  static TextStyle choiceMore(double u) =>
+      _s(loewExtraBold, 57.75, u, height: 1);
 
   /// Option label — Loew ExtraBold 46, line-height 1.02.
   static TextStyle optionLabel(double u) =>
