@@ -6,6 +6,8 @@ import 'package:acafe_customer/features/kiosk/domain/kiosk_payment_service.dart'
 import 'package:acafe_customer/features/kiosk/domain/kiosk_place_order.dart';
 // kiosk_session re-exports kiosk_cart_totals, which is where kioskPayableTotal lives.
 import 'package:acafe_customer/features/kiosk/domain/kiosk_session.dart';
+import 'package:acafe_customer/features/kiosk/domain/magicpay_kiosk_payment_service.dart';
+import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
 import 'package:acafe_customer/features/pos/domain/pos_sale_session.dart';
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
@@ -47,7 +49,15 @@ class PosCheckoutResult {
   final String? orderId;
   final String? message;
 
-  const PosCheckoutResult(this.status, {this.orderId, this.message});
+  /// The terminal gave a FINAL no-charge answer (declined/canceled): a retry
+  /// may use a new idempotency key. Never true for the simulator.
+  final bool definitive;
+
+  /// MagicPay's classification of a failed card payment; null otherwise.
+  final KioskPaymentFailure? reason;
+
+  const PosCheckoutResult(this.status,
+      {this.orderId, this.message, this.definitive = false, this.reason});
 
   bool get isSuccess => status == PosCheckoutStatus.placed;
 }
@@ -104,8 +114,7 @@ Future<PosCheckoutResult> posConfirmPayment(
   final CouponProvider coupon = context.read<CouponProvider>();
   final PosSaleSession sale = PosSaleSession.instance;
 
-  final double payable =
-      kioskPayableTotal(cart.cartList, coupon.discount ?? 0);
+  final double payable = kioskPayableTotal(cart.cartList, coupon.discount ?? 0);
   // The grand total charged and stored: payable + tip. With no tip this is
   // payable, exactly as before.
   final double tip = tipAmount > 0 ? tipAmount : 0;
@@ -121,18 +130,24 @@ Future<PosCheckoutResult> posConfirmPayment(
   // no tender: fall straight through to the order post below.
   if (!employeeTab && method == PosPaymentMethod.card) {
     onPhase?.call(PosCheckoutPhase.awaitingTerminal);
-    final KioskPaymentResult payment = await sl<KioskPaymentService>().pay(
+    final KioskPaymentResult payment = await posCardTerminal().pay(
       amount: amount,
       idempotencyKey: idempotencyKey,
     );
+    if (payment.reason == KioskPaymentFailure.approvedAfterCancel) {
+      await posReportApprovedAfterCancel(payment, amount);
+    }
     switch (payment.status) {
       case KioskPaymentStatus.paid:
         paymentRef = payment.paymentRef;
       case KioskPaymentStatus.failed:
         return PosCheckoutResult(PosCheckoutStatus.paymentFailed,
-            message: payment.message);
+            message: posPaymentFailureText(payment),
+            definitive: payment.definitive,
+            reason: payment.reason);
       case KioskPaymentStatus.canceled:
-        return const PosCheckoutResult(PosCheckoutStatus.paymentCanceled);
+        return PosCheckoutResult(PosCheckoutStatus.paymentCanceled,
+            definitive: payment.definitive);
     }
   }
 
@@ -157,6 +172,18 @@ Future<PosCheckoutResult> posConfirmPayment(
   if (!placed.success) {
     return PosCheckoutResult(PosCheckoutStatus.orderFailed,
         message: placed.message);
+  }
+
+  // MagicPay: mark the placed order paid (payment/record), exactly as the
+  // kiosk does; reconcile if that never succeeds. Simulator: nothing.
+  if (paymentRef != null && posUsesMagicPay()) {
+    await sl<MagicPayKioskPaymentService>().recordOrReconcile(
+      orderId:
+          int.tryParse((placed.orderId ?? '').replaceFirst('#', '').trim()) ??
+              0,
+      transactionId: paymentRef,
+      amount: amount,
+    );
   }
 
   // Clears the cart, the coupon and the kiosk-side session in one call — the
@@ -221,4 +248,52 @@ Future<KioskPlaceResult> posPlaceOrder(
 /// still waits out its remaining delay before reporting `canceled`. A real
 /// implementation should complete the future promptly, or the operator watches
 /// a disabled button for as long as the terminal takes to notice.
-Future<void> posCancelTerminalPayment() => sl<KioskPaymentService>().cancel();
+Future<void> posCancelTerminalPayment() => posCardTerminal().cancel();
+
+/// True on a device with a MagicPay terminal (US branch). Read from the same
+/// device session the kiosk gates on.
+bool posUsesMagicPay() =>
+    sl.isRegistered<KioskAuthProvider>() &&
+    sl<KioskAuthProvider>().magicPayEnabled;
+
+/// The card terminal for this device: MagicPay when the device has one, the
+/// existing [KioskPaymentService] binding (simulator) otherwise -- that
+/// binding is untouched, so a non-MagicPay till behaves exactly as before.
+KioskPaymentService posCardTerminal() => posUsesMagicPay()
+    ? sl<MagicPayKioskPaymentService>()
+    : sl<KioskPaymentService>();
+
+/// Operator-safe text for a failed card payment. MagicPay results carry a
+/// [KioskPaymentFailure]; the raw gateway text stays in the log. The
+/// simulator (no reason) keeps its own message, as before.
+String? posPaymentFailureText(KioskPaymentResult r) {
+  switch (r.reason) {
+    case null:
+      return r.message;
+    case KioskPaymentFailure.declined:
+      return 'Card declined. Ask for another card.';
+    case KioskPaymentFailure.canceled:
+      return 'The payment was cancelled.';
+    case KioskPaymentFailure.timedOut:
+      return 'The card reader did not respond in time.';
+    case KioskPaymentFailure.readerBusy:
+      return 'The card reader is busy. Try again in a moment.';
+    case KioskPaymentFailure.unreachable:
+      return 'Could not reach the card reader.';
+    case KioskPaymentFailure.readerError:
+      return 'The card reader had a problem.';
+    case KioskPaymentFailure.approvedAfterCancel:
+      return 'The card was charged after the payment was cancelled. '
+          'No order was placed -- refund or reconcile it.';
+  }
+}
+
+/// A MagicPay sale approved although it was cancelled: no order is placed,
+/// so report it for reconciliation (server log + table).
+Future<void> posReportApprovedAfterCancel(
+    KioskPaymentResult r, double amount) async {
+  final String tx = r.paymentRef ?? '';
+  if (tx.isEmpty || !posUsesMagicPay()) return;
+  await sl<MagicPayKioskPaymentService>().reconcile(
+      kind: 'approved_after_cancel', transactionId: tx, amount: amount);
+}

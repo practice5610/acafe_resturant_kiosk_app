@@ -97,6 +97,18 @@ class _PosPaymentSelectionScreenState extends State<PosPaymentSelectionScreen> {
   /// checkout attempt and must not be able to charge the card twice.
   final String _idempotencyKey = 'pos-${DateTime.now().millisecondsSinceEpoch}';
 
+  /// Card attempts after a DEFINITIVE no-charge answer (declined/canceled).
+  /// Each one gets a fresh key so a different card starts a new sale; an
+  /// ambiguous failure (timeout, network) never bumps it, so its retry
+  /// replays the same sale instead of charging twice. The simulator is never
+  /// definitive, so on a non-MagicPay till these stay 0 and every key is
+  /// exactly what it was before.
+  int _cardAttempt = 0;
+  final Map<int, int> _splitAttempt = {};
+
+  String get _cardKey =>
+      _cardAttempt == 0 ? _idempotencyKey : '$_idempotencyKey-r$_cardAttempt';
+
   bool _confirming = false;
 
   /// Non-null only while a confirm attempt is running. `awaitingTerminal` is
@@ -536,13 +548,23 @@ class _PosPaymentSelectionScreenState extends State<PosPaymentSelectionScreen> {
       _waitingAmount = amount;
       _phase = PosCheckoutPhase.awaitingTerminal;
     });
-    final KioskPaymentResult payment = await di.sl<KioskPaymentService>().pay(
+    final int attempt = _splitAttempt[seq] ?? 0;
+    final KioskPaymentResult payment = await posCardTerminal().pay(
       amount: amount,
-      // Same payment, same amount → same key: a retry after a decline cannot
-      // charge twice. A different amount is a different payment.
-      idempotencyKey: '$_idempotencyKey-split-$seq-$cents',
+      // Same payment, same amount → same key: a retry after an ambiguous
+      // failure cannot charge twice. A different amount is a different
+      // payment; a definitive decline moves to the next attempt's key.
+      idempotencyKey: '$_idempotencyKey-split-$seq-$cents'
+          '${attempt == 0 ? '' : '-r$attempt'}',
     );
+    if (payment.definitive) _splitAttempt[seq] = attempt + 1;
+    if (payment.reason == KioskPaymentFailure.approvedAfterCancel) {
+      await posReportApprovedAfterCancel(payment, amount);
+    }
     if (!mounted) return (paid: false, reference: null);
+    // MagicPay: the operator cancelled and the gateway never confirmed either
+    // way (or charged anyway). Not a decline -- say what happened.
+    final bool operatorCancelled = _cancelling && posUsesMagicPay();
     setState(() {
       _phase = null;
       _cancelling = false;
@@ -551,6 +573,12 @@ class _PosPaymentSelectionScreenState extends State<PosPaymentSelectionScreen> {
     switch (payment.status) {
       case KioskPaymentStatus.paid:
         return (paid: true, reference: payment.paymentRef);
+      case KioskPaymentStatus.failed when operatorCancelled:
+        final bool charged =
+            payment.reason == KioskPaymentFailure.approvedAfterCancel;
+        showCustomSnackBarHelper(
+            charged ? (posPaymentFailureText(payment) ?? '') : 'Payment canceled',
+            isError: charged);
       case KioskPaymentStatus.failed:
         setState(() {
           _declined = true;
@@ -1885,7 +1913,7 @@ class _PosPaymentSelectionScreenState extends State<PosPaymentSelectionScreen> {
     final PosCheckoutResult result = await posConfirmPayment(
       context,
       method: _sale.paymentMethod,
-      idempotencyKey: _idempotencyKey,
+      idempotencyKey: _cardKey,
       // The tip chosen on this screen; added to the charge and the stored
       // total and sent as tip_amount. 0 = no tip, unchanged behaviour.
       tipAmount: tip,
@@ -1901,13 +1929,21 @@ class _PosPaymentSelectionScreenState extends State<PosPaymentSelectionScreen> {
           : null,
     );
     if (!mounted) return;
+    final bool operatorCancelled = _cancelling && posUsesMagicPay();
     setState(() {
       _confirming = false;
       _phase = null;
       _cancelling = false;
     });
 
+    if (result.definitive) _cardAttempt++;
     switch (result.status) {
+      case PosCheckoutStatus.paymentFailed when operatorCancelled:
+        final bool charged =
+            result.reason == KioskPaymentFailure.approvedAfterCancel;
+        showCustomSnackBarHelper(
+            charged ? (result.message ?? '') : 'Payment canceled',
+            isError: charged);
       case PosCheckoutStatus.placed:
         // posConfirmPayment has already cleared the sale, but nothing has
         // repainted since: hold that frame before anything does.

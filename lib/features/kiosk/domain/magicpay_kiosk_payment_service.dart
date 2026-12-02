@@ -319,6 +319,42 @@ class MagicPayKioskPaymentService implements KioskPaymentService {
     return reply.ok && reply.body['payment_status'] == 'paid';
   }
 
+  /// [record] with retries; if it still fails, report the sale for
+  /// reconciliation (server log + table). True once recorded.
+  Future<bool> recordOrReconcile({
+    required int orderId,
+    required String transactionId,
+    required double amount,
+    int retries = 3,
+    Duration retryDelay = const Duration(seconds: 2),
+  }) async {
+    for (int attempt = 0; attempt <= retries; attempt++) {
+      if (attempt > 0) await delay(retryDelay);
+      if (orderId > 0 &&
+          await record(
+              orderId: orderId, transactionId: transactionId, amount: amount)) {
+        return true;
+      }
+    }
+    developer.log(
+        'MAGICPAY RECONCILE: card charged but payment NOT recorded -- '
+        'order_id=$orderId transaction_id=$transactionId '
+        'amount=${money(amount)}',
+        name: 'magicpay',
+        level: 1000);
+    for (int attempt = 0; attempt <= retries; attempt++) {
+      if (attempt > 0) await delay(retryDelay);
+      if (await reconcile(
+          kind: 'record_failed',
+          transactionId: transactionId,
+          amount: amount,
+          orderId: orderId)) {
+        break;
+      }
+    }
+    return false;
+  }
+
   /// Amount on the wire: always two decimals, as the gateway expects.
   static String money(double amount) => amount.toStringAsFixed(2);
 
