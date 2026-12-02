@@ -3,6 +3,7 @@ import 'package:acafe_customer/common/models/cart_model.dart';
 import 'package:acafe_customer/di_container.dart' as di;
 import 'package:acafe_customer/features/kiosk/domain/kiosk_cart_totals.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
+import 'package:acafe_customer/features/pos/domain/pos_checkout.dart';
 import 'package:acafe_customer/features/pos/domain/pos_home_spec.dart';
 import 'package:acafe_customer/features/pos/domain/pos_payment_spec.dart';
 import 'package:acafe_customer/features/pos/domain/pos_receipt_history.dart';
@@ -11,6 +12,7 @@ import 'package:acafe_customer/features/pos/domain/pos_refund_session.dart';
 import 'package:acafe_customer/features/pos/domain/pos_routes.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_pay_option_row.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_pay_shell.dart';
+import 'package:acafe_customer/features/pos/widgets/pos_pin_modal.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_payment_success_card.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_receipt_dialog.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_receipt_line.dart';
@@ -353,6 +355,30 @@ class _PosRefundScreenState extends State<PosRefundScreen> {
 
     final int deviceId =
         Provider.of<KioskAuthProvider>(context, listen: false).deviceId ?? 0;
+
+    // MagicPay till: a card refund goes back through the gateway (manager
+    // code required) instead of an approval code keyed from a slip.
+    if (_session.refundMethod.value == 'card' && posUsesMagicPay()) {
+      _session.busy.value = false;
+      final String? code = await PosPinModal.showForCode(context);
+      if (!mounted || code == null) return;
+      _session.busy.value = true;
+      final ApiResponseModel mp = await di.sl<PosRefundRepo>().magicPayRefund(
+        orderId: order.id,
+        refundSeq: _session.pendingRefundSeq.value ?? 1,
+        reference: _session.pendingRef.value ?? '',
+        code: code,
+      );
+      _session.busy.value = false;
+      if (!mounted) return;
+      if (!mp.isSuccess || !'${mp.response?.statusCode}'.startsWith('2')) {
+        _session.error.value = _errorText(mp.error) ??
+            'The card refund was not approved. Please try again.';
+        return;
+      }
+      setState(() => _step = _RefundStep.complete);
+      return;
+    }
 
     final ApiResponseModel result =
         await di.sl<PosRefundRepo>().confirm(

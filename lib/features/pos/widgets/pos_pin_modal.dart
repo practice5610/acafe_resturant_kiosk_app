@@ -11,23 +11,36 @@ import 'package:provider/provider.dart';
 /// nothing about providers or routing, so the only new code here is wiring
 /// its `onSubmit` to [PosSessionProvider.elevate] and popping on success.
 class PosPinModal extends StatelessWidget {
-  const PosPinModal({super.key});
+  /// True when the caller needs the verified code itself (a manager-only
+  /// server action that re-checks it), not just the elevation.
+  final bool returnCode;
+  const PosPinModal({super.key, this.returnCode = false});
+
+  /// Same modal and same verify-code check; returns the verified code, or
+  /// null when dismissed. For server actions that require the manager code
+  /// (MagicPay card refund).
+  static Future<String?> showForCode(BuildContext context) =>
+      showDialog<String>(
+        context: context,
+        barrierDismissible: true,
+        builder: (_) => const PosPinModal(returnCode: true),
+      );
 
   /// Shows the modal and returns true once a manager PIN elevates access.
   static Future<bool> show(BuildContext context) async {
-    final bool? result = await showDialog<bool>(
+    final Object? result = await showDialog<Object>(
       context: context,
       barrierDismissible: true,
       builder: (_) => const PosPinModal(),
     );
-    return result ?? false;
+    return result == true;
   }
 
   Future<bool> _submit(BuildContext context, String pin) async {
     final session = context.read<PosSessionProvider>();
     final bool ok = await session.elevate(pin);
     if (!ok) return false;
-    if (context.mounted) Navigator.of(context).pop(true);
+    if (context.mounted) Navigator.of(context).pop(returnCode ? pin : true);
     return true;
   }
 

@@ -42,6 +42,7 @@ class AppConstants {
   static const String kioskPaymentRecordUri = '/api/v1/kiosk/payment/record';
   static const String kioskPaymentReconcileUri =
       '/api/v1/kiosk/payment/reconcile';
+  static const String kioskPaymentRefundUri = '/api/v1/kiosk/payment/refund';
   // POS ⇄ Kiosk: into kiosk mode (staff permission), back to POS (staff PIN).
   static const String kioskDeviceModeKioskUri = '/api/v1/kiosk/device/mode/kiosk';
   static const String kioskDeviceModePosUri = '/api/v1/kiosk/device/mode/pos';

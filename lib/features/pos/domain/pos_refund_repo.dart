@@ -75,6 +75,29 @@ class PosRefundRepo {
     }
   }
 
+  /// MagicPay card refund through the gateway (`kiosk/payment/refund`),
+  /// settling the pending refund [create] made. Manager-only: [code] is the
+  /// device manager code, re-checked by the server.
+  Future<ApiResponseModel> magicPayRefund({
+    required int orderId,
+    required int refundSeq,
+    required String reference,
+    required String code,
+  }) async {
+    try {
+      final response = await dioClient.post(AppConstants.kioskPaymentRefundUri,
+          data: {
+            'order_id': orderId,
+            'refund_seq': refundSeq,
+            'reference': reference,
+            'code': code,
+          });
+      return ApiResponseModel.withSuccess(response);
+    } catch (e) {
+      return ApiResponseModel.withError(ApiErrorHandler.getMessage(e));
+    }
+  }
+
   Future<ApiResponseModel> list({
     required int orderId,
     required int deviceId,
