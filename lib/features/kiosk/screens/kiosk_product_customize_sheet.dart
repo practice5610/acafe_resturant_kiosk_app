@@ -44,6 +44,8 @@ import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart
 import 'package:acafe_customer/features/category/providers/category_provider.dart';
 import 'package:acafe_customer/features/kiosk/landscape/kiosk_orientation.dart';
 import 'package:acafe_customer/features/kiosk/landscape/landscape_metrics.dart';
+import 'package:acafe_customer/features/kiosk/theme/kiosk_tokens.dart';
+import 'package:acafe_customer/features/kiosk/widgets/kiosk_trimmed_image.dart';
 import 'package:provider/provider.dart';
 
 // Version B (the three-step flow) is a `part` of this library rather than a
@@ -51,6 +53,7 @@ import 'package:provider/provider.dart';
 // the variation panels, the add-on grid, the cup/can cards — instead of
 // re-implementing them. Only the navigation shell differs between versions.
 part 'kiosk_product_customize_step_flow.dart';
+part 'kiosk_customize_portrait_sheet.dart';
 
 // The landscape-orientation redesign (Figma egyp8Y2o5BtoJLo8SrcWrX, nodes
 // 2305:4605/4681/4892) is ALSO a `part` of this library, for the same reason:
@@ -508,11 +511,16 @@ Future<void> _openKioskCustomizeNow(BuildContext context, Product product,
 }
 
 /// Bottom -> top entry for the customize screen (and top -> bottom on pop).
-/// A [MaterialPageRoute] subclass so everything else about the route (opaque,
-/// maintainState, barrier, back handling) stays exactly as before; only the
-/// transition and its duration differ.
-class _KioskCustomizeRoute<T> extends MaterialPageRoute<T> {
-  _KioskCustomizeRoute({required super.builder});
+///
+/// A plain [PageRoute] (MaterialPageRoute asserts it is opaque): non-opaque
+/// with the Figma scrim as its barrier, so the portrait sheet (Figma
+/// 2660:1069 et al.) sits over the dimmed menu. Version A and the wide
+/// fallback still paint a full-page Scaffold, so they look as before. Same
+/// slide, durations and maintainState as the old MaterialPageRoute subclass.
+class _KioskCustomizeRoute<T> extends PageRoute<T> {
+  _KioskCustomizeRoute({required this.builder});
+
+  final WidgetBuilder builder;
 
   @override
   Duration get transitionDuration => const Duration(milliseconds: 300);
@@ -520,10 +528,27 @@ class _KioskCustomizeRoute<T> extends MaterialPageRoute<T> {
   @override
   Duration get reverseTransitionDuration => const Duration(milliseconds: 300);
 
+  @override
+  bool get opaque => false;
+
+  @override
+  Color? get barrierColor => KioskColors.scrim;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get maintainState => true;
+
   /// The page underneath must NOT run its own "eases left" secondary slide
   /// (the global [AppSlideTransition]) while this screen rises vertically.
   @override
   bool canTransitionFrom(TransitionRoute<dynamic> previousRoute) => false;
+
+  @override
+  Widget buildPage(BuildContext context, Animation<double> animation,
+          Animation<double> secondaryAnimation) =>
+      builder(context);
 
   @override
   Widget buildTransitions(BuildContext context, Animation<double> animation,

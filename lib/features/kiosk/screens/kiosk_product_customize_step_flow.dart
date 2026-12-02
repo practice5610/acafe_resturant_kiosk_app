@@ -359,6 +359,13 @@ class _KioskProductCustomizeStepScreenState
       );
     }
 
+    // PORTRAIT: the Figma 2660:1069 bottom sheet over the dimmed menu. A wide
+    // window keeps the full-page flow below, unchanged.
+    if (classifyKioskLayout(MediaQuery.sizeOf(context)) !=
+        KioskLayoutMode.landscape) {
+      return _buildPortraitSheet(context);
+    }
+
     return Scaffold(
       backgroundColor: KioskUI.pageBg,
       body: SafeArea(
@@ -1157,6 +1164,11 @@ class _YourChoicesRow extends StatelessWidget {
   final Product product;
   final ProductProvider productProvider;
   final ValueChanged<int> onStepTap;
+
+  /// Portrait sheet (Figma 2660:1294): when set, every non-overflow tile is
+  /// drawn by this builder (the sheet's own tile) and the row starts at the
+  /// left edge instead of being centred. Null keeps the original look.
+  final Widget Function(_ChoiceEntry entry)? sheetTile;
   const _YourChoicesRow({
     required this.s,
     required this.steps,
@@ -1165,6 +1177,7 @@ class _YourChoicesRow extends StatelessWidget {
     required this.product,
     required this.productProvider,
     required this.onStepTap,
+    this.sheetTile,
   });
 
   /// At most this many tiles sit in the row; the rest fold into a "+N" tile.
@@ -1182,7 +1195,7 @@ class _YourChoicesRow extends StatelessWidget {
     final List<Widget> children = [];
     final int inlineCount = overflowing ? _maxVisible - 1 : tiles.length;
     for (int i = 0; i < inlineCount; i++) {
-      children.add(_ChoiceTile(s: s, entry: tiles[i]));
+      children.add(sheetTile?.call(tiles[i]) ?? _ChoiceTile(s: s, entry: tiles[i]));
     }
     if (overflowing) {
       final int hidden = tiles.length - inlineCount;
@@ -1196,7 +1209,10 @@ class _YourChoicesRow extends StatelessWidget {
     }
 
     return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: sheetTile != null ? MainAxisSize.min : MainAxisSize.max,
+      mainAxisAlignment: sheetTile != null
+          ? MainAxisAlignment.start
+          : MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: children,
     );
