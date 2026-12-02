@@ -80,7 +80,8 @@ class StubTerminalMagicPayApi implements MagicPayApi {
     _mode = StubTerminalSettings.mode.value;
     _startedAt = DateTime.now();
     debugPrint('TEST TERMINAL start mode=${_mode.name} '
-        'delay=${StubTerminalSettings.delaySeconds.value}s amount=$amount');
+        'delay=${StubTerminalSettings.delaySeconds.value}s amount=$amount '
+        'key=$idempotencyKey');
     switch (_mode) {
       case StubTerminalMode.live:
       case StubTerminalMode.approve:
@@ -164,6 +165,19 @@ class StubTerminalMagicPayApi implements MagicPayApi {
       real.record(
           orderId: orderId, transactionId: transactionId, amount: amount);
 
+  /// Always the real backend.
+  @override
+  Future<MagicPayReply> reconcile({
+    required String kind,
+    required String transactionId,
+    required String amount,
+    int? orderId,
+  }) =>
+      real.reconcile(
+          kind: kind,
+          transactionId: transactionId,
+          amount: amount,
+          orderId: orderId);
 }
 
 /// The on-screen TEST TERMINAL badge and its panel. Wraps the whole app.

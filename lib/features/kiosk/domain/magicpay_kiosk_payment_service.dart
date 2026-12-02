@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import 'package:acafe_customer/data/datasource/remote/dio/dio_client.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_payment_service.dart';
@@ -40,6 +41,12 @@ abstract class MagicPayApi {
     required int orderId,
     required String transactionId,
     required String amount,
+  });
+  Future<MagicPayReply> reconcile({
+    required String kind,
+    required String transactionId,
+    required String amount,
+    int? orderId,
   });
 }
 
@@ -84,6 +91,22 @@ class DioMagicPayApi implements MagicPayApi {
           },
           options: _options));
 
+  @override
+  Future<MagicPayReply> reconcile({
+    required String kind,
+    required String transactionId,
+    required String amount,
+    int? orderId,
+  }) =>
+      _send(() => dioClient.post(AppConstants.kioskPaymentReconcileUri,
+          data: {
+            'kind': kind,
+            'transaction_id': transactionId,
+            'amount': amount,
+            if (orderId != null && orderId > 0) 'order_id': orderId,
+          },
+          options: _options));
+
   static Future<MagicPayReply> _send(Future<Response> Function() call) async {
     try {
       final Response response = await call();
@@ -119,6 +142,10 @@ class MagicPayKioskPaymentService implements KioskPaymentService {
   final Duration pollInterval;
   final Duration timeout;
 
+  /// After a cancel (by the customer or the timeout), how long to keep
+  /// polling for a sale the gateway completes anyway.
+  final Duration cancelGrace;
+
   /// Waits between polls. Injectable so tests run without real time.
   final Future<void> Function(Duration) delay;
 
@@ -126,6 +153,7 @@ class MagicPayKioskPaymentService implements KioskPaymentService {
     required this.api,
     this.pollInterval = const Duration(seconds: 2),
     this.timeout = const Duration(minutes: 5),
+    this.cancelGrace = const Duration(seconds: 30),
     Future<void> Function(Duration)? delay,
   }) : delay = delay ?? Future<void>.delayed;
 
@@ -153,24 +181,41 @@ class MagicPayKioskPaymentService implements KioskPaymentService {
     );
     final String reference = '${started.body['reference'] ?? ''}';
     if (!started.ok || reference.isEmpty) {
+      _logRaw('start failed http=${started.statusCode}', started.errorMessage);
+      // Never definitive: the backend may have reached the gateway before the
+      // reply was lost, so a retry must reuse the key.
       return KioskPaymentResult(
         KioskPaymentStatus.failed,
-        message: started.errorMessage ??
-            (started.statusCode == null
-                ? 'Could not reach the payment server.'
-                : 'The card reader could not start the payment.'),
+        message: started.errorMessage,
+        reason: started.statusCode == null
+            ? KioskPaymentFailure.unreachable
+            : KioskPaymentFailure.readerError,
       );
     }
     _reference = reference;
 
     // Elapsed time is counted in poll steps (not wall clock) so the timeout is
     // deterministic and testable; each step waits [pollInterval].
-    final int maxPolls =
-        (timeout.inMilliseconds / pollInterval.inMilliseconds).ceil();
+    final int maxPolls = _steps(timeout);
+    final int gracePolls = _steps(cancelGrace);
     String status = '${started.body['status'] ?? _pending}';
     Map<String, dynamic> body = started.body;
+    bool timedOut = false;
+    int? graceLeft;
 
-    for (int i = 0; i < maxPolls && status == _pending; i++) {
+    for (int i = 0; status == _pending; i++) {
+      if (_cancelRequested) {
+        // After a cancel the gateway may still complete the sale: keep asking
+        // for a short grace window only.
+        graceLeft ??= gracePolls;
+        if (graceLeft-- <= 0) break;
+      } else if (i >= maxPolls) {
+        // Out of time. Ask the terminal to stand down, then watch the grace
+        // window so a sale that lands anyway is caught, not lost.
+        timedOut = true;
+        await cancel();
+        continue;
+      }
       await delay(pollInterval);
       final MagicPayReply reply = await api.status(reference);
       // A failed poll (network blip, gateway hiccup) is not an outcome: keep
@@ -180,34 +225,75 @@ class MagicPayKioskPaymentService implements KioskPaymentService {
       status = '${body['status'] ?? _pending}';
     }
 
+    if (status != _approved) _logRaw('sale $status', _message(body));
     switch (status) {
       case _approved:
         final String transactionId = '${body['transaction_id'] ?? ''}';
         if (transactionId.isEmpty) {
           return const KioskPaymentResult(KioskPaymentStatus.failed,
-              message: 'Payment approved without a transaction id.');
+              message: 'Payment approved without a transaction id.',
+              reason: KioskPaymentFailure.readerError);
+        }
+        if (_cancelRequested) {
+          // Charged although the customer (or the timeout) cancelled. Never
+          // reported as success; the caller must reconcile it.
+          return KioskPaymentResult(KioskPaymentStatus.failed,
+              paymentRef: transactionId,
+              reason: KioskPaymentFailure.approvedAfterCancel);
         }
         return KioskPaymentResult(KioskPaymentStatus.paid,
             paymentRef: transactionId);
       case _declined:
         return KioskPaymentResult(KioskPaymentStatus.failed,
-            message: _message(body) ?? 'Card declined.');
+            message: _message(body),
+            definitive: true,
+            reason: KioskPaymentFailure.declined);
       case _canceled:
         return KioskPaymentResult(KioskPaymentStatus.canceled,
-            message: _message(body));
+            message: _message(body),
+            definitive: true,
+            reason: timedOut
+                ? KioskPaymentFailure.timedOut
+                : KioskPaymentFailure.canceled);
       case _deviceBusy:
         return const KioskPaymentResult(KioskPaymentStatus.failed,
-            message: 'The card reader is busy with another payment.');
+            definitive: true, reason: KioskPaymentFailure.readerBusy);
       case _pending:
-        // Out of time. Ask the terminal to stand down so it does not keep
-        // prompting a customer who has been told the payment failed.
-        unawaited(api.cancel(reference));
         return const KioskPaymentResult(KioskPaymentStatus.failed,
-            message: 'The payment timed out. Please try again.');
+            reason: KioskPaymentFailure.timedOut);
       default:
         return KioskPaymentResult(KioskPaymentStatus.failed,
-            message: _message(body) ?? 'Payment failed.');
+            message: _message(body), reason: KioskPaymentFailure.readerError);
     }
+  }
+
+  int _steps(Duration d) =>
+      (d.inMilliseconds / pollInterval.inMilliseconds).ceil();
+
+  /// Raw gateway/backend text goes to the log only, never to the customer.
+  static void _logRaw(String what, String? raw) =>
+      developer.log('magicpay $what${raw == null ? '' : ': $raw'}',
+          name: 'magicpay');
+
+  /// True while a cancel has been requested for the running sale.
+  bool get cancelRequested => _cancelRequested;
+
+  /// Reports money taken but not settled into an order (`payment/reconcile`)
+  /// so it lands in the server log and the reconciliation table. True once
+  /// the server has stored it.
+  Future<bool> reconcile({
+    required String kind,
+    required String transactionId,
+    required double amount,
+    int? orderId,
+  }) async {
+    final MagicPayReply reply = await api.reconcile(
+      kind: kind,
+      transactionId: transactionId,
+      amount: money(amount),
+      orderId: orderId,
+    );
+    return reply.ok;
   }
 
   @override

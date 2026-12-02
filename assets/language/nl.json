@@ -943,5 +943,16 @@
   "landscape_order_empty_title": "Je bestelling is leeg",
   "landscape_order_empty_body": "Tik op een product om het hier toe te voegen.",
   "landscape_out_of_stock": "NIET OP VOORRAAD",
-  "landscape_your_order": "Je bestelling"
+  "landscape_your_order": "Je bestelling",
+  "magicpay_declined": "Your card was declined. Please try another card.",
+  "magicpay_canceled": "The payment was cancelled.",
+  "magicpay_timed_out": "The card reader did not respond in time. Please try again.",
+  "magicpay_reader_busy": "The card reader is busy. Please try again in a moment.",
+  "magicpay_unreachable": "We could not reach the card reader. Please try again.",
+  "magicpay_reader_error": "The card reader had a problem. Please try again.",
+  "magicpay_ask_staff": "Your card was charged after the payment was cancelled. Please ask a member of staff.",
+  "magicpay_staff_title": "Please ask a member of staff",
+  "magicpay_payment_taken": "Payment taken – finishing your order",
+  "magicpay_finishing_order": "Your payment went through. Tap Retry to finish your order.",
+  "magicpay_canceling": "Cancelling…"
 }

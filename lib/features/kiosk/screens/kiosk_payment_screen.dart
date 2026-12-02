@@ -21,7 +21,7 @@ import 'package:acafe_customer/localization/language_constrants.dart';
 import 'package:acafe_customer/utill/styles.dart';
 import 'package:provider/provider.dart';
 
-enum _Phase { processing, submitting, failed }
+enum _Phase { processing, canceling, submitting, failed }
 
 /// Drives the terminal payment state machine (MagicPay, US branch):
 /// processing → paid → place order → record payment → pop with the order
@@ -51,9 +51,21 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
   static const int _recordRetries = 3;
   static const Duration _recordRetryDelay = Duration(seconds: 2);
 
-  // Stable across retries of this checkout attempt (idempotency).
-  final String _idempotencyKey =
-      'kiosk-${DateTime.now().millisecondsSinceEpoch}';
+  /// One key per charge ATTEMPT. Reused by Retry after an ambiguous outcome
+  /// (timeout, network) so a late-landing sale is replayed, not charged
+  /// twice; replaced only after a definitive no-charge answer (declined,
+  /// canceled), so the next card gets a fresh sale. Also the gateway orderid.
+  String _idempotencyKey = _newKey();
+  bool _newKeyOnRetry = false;
+
+  static final math.Random _rng = math.Random.secure();
+  static String _newKey() =>
+      'kiosk-${DateTime.now().millisecondsSinceEpoch}-'
+      // 0x7fffffff, not 1 << 32: on web ints are JS numbers and 1 << 32 == 0.
+      '${_rng.nextInt(0x7fffffff).toRadixString(16).padLeft(8, '0')}';
+
+  /// Charged although the sale was cancelled: staff must reconcile.
+  bool _staffNeeded = false;
 
   _Phase _phase = _Phase.processing;
   double _amount = 0;
@@ -91,6 +103,10 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
   }
 
   Future<void> _startPayment() async {
+    if (_newKeyOnRetry) {
+      _idempotencyKey = _newKey();
+      _newKeyOnRetry = false;
+    }
     setState(() {
       _phase = _Phase.processing;
       _errorMessage = null;
@@ -98,6 +114,20 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
     final result =
         await _payment.pay(amount: _amount, idempotencyKey: _idempotencyKey);
     if (!mounted) return;
+    _newKeyOnRetry = result.definitive;
+    final bool customerCanceled = _phase == _Phase.canceling;
+
+    if (result.reason == KioskPaymentFailure.approvedAfterCancel) {
+      // Charged anyway. Never shown as success, no order placed: report it
+      // for reconciliation and send the customer to staff.
+      await _reportReconcile('approved_after_cancel',
+          transactionId: result.paymentRef ?? '');
+      if (!mounted) return;
+      _staffNeeded = true;
+      _errorMessage = _staffMessage();
+      _showFailure();
+      return;
+    }
 
     switch (result.status) {
       case KioskPaymentStatus.paid:
@@ -106,12 +136,56 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
         break;
       case KioskPaymentStatus.failed:
       case KioskPaymentStatus.canceled:
-        // Declined, cancelled at the terminal, timed out: nothing was charged
-        // and no order exists. Retry starts a new charge; Stop leaves.
-        _errorMessage = result.message;
+        if (customerCanceled) {
+          // The customer asked to leave; nothing was charged.
+          _exitToConfirm();
+          return;
+        }
+        _errorMessage = _friendly(result);
         _showFailure();
         break;
     }
+  }
+
+  /// Customer-safe text. Raw gateway text (REFIDs, device ids) stays in the
+  /// log; only the simulator (no reason) passes its own message through.
+  String? _friendly(KioskPaymentResult result) {
+    String t(String key, String fallback) =>
+        getTranslated(key, context) ?? fallback;
+    switch (result.reason) {
+      case KioskPaymentFailure.declined:
+        return t('magicpay_declined',
+            'Your card was declined. Please try another card.');
+      case KioskPaymentFailure.canceled:
+        return t('magicpay_canceled', 'The payment was cancelled.');
+      case KioskPaymentFailure.timedOut:
+        return t('magicpay_timed_out',
+            'The card reader did not respond in time. Please try again.');
+      case KioskPaymentFailure.readerBusy:
+        return t('magicpay_reader_busy',
+            'The card reader is busy. Please try again in a moment.');
+      case KioskPaymentFailure.unreachable:
+        return t('magicpay_unreachable',
+            'We could not reach the card reader. Please try again.');
+      case KioskPaymentFailure.readerError:
+      case KioskPaymentFailure.approvedAfterCancel:
+        return t('magicpay_reader_error',
+            'The card reader had a problem. Please try again.');
+      case null:
+        return result.message;
+    }
+  }
+
+  String _staffMessage() =>
+      getTranslated('magicpay_ask_staff', context) ??
+      'Your card was charged after the payment was cancelled. '
+          'Please ask a member of staff.';
+
+  Future<void> _cancelWaiting() async {
+    if (_phase != _Phase.processing) return;
+    setState(() => _phase = _Phase.canceling);
+    // pay() keeps polling briefly after this and resolves with the outcome.
+    await _payment.cancel();
   }
 
   /// Charge first, then create the order: only reached once the terminal has
@@ -131,7 +205,10 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
       // The customer HAS paid. Retry re-submits the order with the same
       // transaction id; it never charges again.
       _failedAtSubmit = true;
-      _errorMessage = placed.message;
+      _errorMessage = getTranslated('magicpay_finishing_order', context) ??
+          'Your payment went through. Tap Retry to finish your order.';
+      developer.log('magicpay order post failed: ${placed.message}',
+          name: 'magicpay');
       _showFailure();
       return;
     }
@@ -168,6 +245,24 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
         'amount=${MagicPayKioskPaymentService.money(_amount)}';
     developer.log(line, name: 'magicpay', level: 1000);
     debugPrint(line);
+    await _reportReconcile('record_failed',
+        transactionId: transactionId, orderId: orderId);
+  }
+
+  /// Sends a reconciliation report to the backend (server log + table).
+  /// Best effort with a few tries; the local log line above always exists.
+  Future<void> _reportReconcile(String kind,
+      {required String transactionId, int? orderId}) async {
+    for (int attempt = 0; attempt <= _recordRetries; attempt++) {
+      if (attempt > 0) await Future<void>.delayed(_recordRetryDelay);
+      if (await _payment.reconcile(
+          kind: kind,
+          transactionId: transactionId,
+          amount: _amount,
+          orderId: orderId)) {
+        return;
+      }
+    }
   }
 
   void _showFailure() {
@@ -175,7 +270,7 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
     _stopTimer?.cancel();
     // Paid but not placed: there is nothing to stop -- leaving would abandon a
     // charged customer. No countdown, no Stop; only Retry (the order post).
-    if (_failedAtSubmit) return;
+    if (_failedAtSubmit || _staffNeeded) return;
     _stopCountdown = 30;
     _stopTimer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) return;
@@ -200,7 +295,7 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
 
   Future<void> _stop() async {
     _stopTimer?.cancel();
-    await _payment.cancel();
+    if (!_staffNeeded) await _payment.cancel();
     _exitToConfirm();
   }
 
@@ -237,7 +332,9 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
                     maxWidth: constraints.maxWidth,
                     countdown: _stopCountdown,
                     message: _errorMessage,
-                    onRetry: _retry,
+                    paymentTaken: _failedAtSubmit,
+                    staffNeeded: _staffNeeded,
+                    onRetry: _staffNeeded ? null : _retry,
                     onStop: _failedAtSubmit ? null : _stop,
                   ),
               ],
@@ -284,6 +381,21 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
               color: KioskUI.dark,
             ),
           ),
+          if (_phase == _Phase.processing || _phase == _Phase.canceling) ...[
+            SizedBox(height: 64 * s),
+            SizedBox(
+              width: kioskBounded(640 * s, min: 200, max: 640 * s),
+              child: _Btn(
+                s: s,
+                label: _phase == _Phase.canceling
+                    ? (getTranslated('magicpay_canceling', context) ??
+                        'Cancelling…')
+                    : (getTranslated('cancel', context) ?? 'Cancel'),
+                filled: false,
+                onTap: _cancelWaiting,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -295,7 +407,15 @@ class _FailureModal extends StatelessWidget {
   final double maxWidth;
   final int countdown;
   final String? message;
-  final VoidCallback onRetry;
+
+  /// The card was charged; only the order post failed.
+  final bool paymentTaken;
+
+  /// Charged after a cancel: no retry, staff must reconcile.
+  final bool staffNeeded;
+
+  /// Null hides Retry.
+  final VoidCallback? onRetry;
 
   /// Null hides Stop (the customer has paid; the only way out is Retry).
   final VoidCallback? onStop;
@@ -304,7 +424,9 @@ class _FailureModal extends StatelessWidget {
     required this.maxWidth,
     required this.countdown,
     this.message,
-    required this.onRetry,
+    this.paymentTaken = false,
+    this.staffNeeded = false,
+    this.onRetry,
     this.onStop,
   });
 
@@ -329,10 +451,24 @@ class _FailureModal extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.error_outline, size: 96 * s, color: KioskUI.dark),
+            Icon(
+                paymentTaken
+                    ? Icons.check_circle_outline
+                    : (staffNeeded
+                        ? Icons.support_agent
+                        : Icons.error_outline),
+                size: 96 * s,
+                color: KioskUI.dark),
             SizedBox(height: 32 * s),
             Text(
-              getTranslated('payment_failed', context) ?? 'Payment failed…',
+              paymentTaken
+                  ? (getTranslated('magicpay_payment_taken', context) ??
+                      'Payment taken – finishing your order')
+                  : staffNeeded
+                      ? (getTranslated('magicpay_staff_title', context) ??
+                          'Please ask a member of staff')
+                      : (getTranslated('payment_failed', context) ??
+                          'Payment failed…'),
               textAlign: TextAlign.center,
               style: loewExtraBold.copyWith(
                 fontSize: 56 * s,
@@ -353,21 +489,23 @@ class _FailureModal extends StatelessWidget {
             SizedBox(height: 48 * s),
             Row(
               children: [
-                Expanded(
-                  child: _Btn(
-                    s: s,
-                    label: getTranslated('retry', context) ?? 'Retry',
-                    filled: true,
-                    onTap: onRetry,
-                  ),
-                ),
-                if (onStop != null) ...[
-                  SizedBox(width: 24 * s),
+                if (onRetry != null)
                   Expanded(
                     child: _Btn(
                       s: s,
-                      label:
-                          '${getTranslated('stop', context) ?? 'Stop'} ($countdown)',
+                      label: getTranslated('retry', context) ?? 'Retry',
+                      filled: true,
+                      onTap: onRetry!,
+                    ),
+                  ),
+                if (onStop != null) ...[
+                  if (onRetry != null) SizedBox(width: 24 * s),
+                  Expanded(
+                    child: _Btn(
+                      s: s,
+                      label: staffNeeded
+                          ? (getTranslated('ok', context) ?? 'OK')
+                          : '${getTranslated('stop', context) ?? 'Stop'} ($countdown)',
                       filled: false,
                       onTap: onStop!,
                     ),

@@ -29,8 +29,12 @@ class _FakeApi implements MagicPayApi {
   }
 
   @override
+  void Function(int call)? onStatus;
+
+  @override
   Future<MagicPayReply> status(String reference) async {
     statusCalls.add(reference);
+    onStatus?.call(statusCalls.length);
     return statusReplies.isEmpty
         ? const MagicPayReply(200, {'status': 'pending'})
         : statusReplies.removeAt(0);
@@ -53,6 +57,22 @@ class _FakeApi implements MagicPayApi {
       'amount': amount,
     });
     return recordReply;
+  }
+
+  final List<Map<String, Object?>> reconciles = [];
+  @override
+  Future<MagicPayReply> reconcile(
+      {required String kind,
+      required String transactionId,
+      required String amount,
+      int? orderId}) async {
+    reconciles.add({
+      'kind': kind,
+      'transaction_id': transactionId,
+      'amount': amount,
+      'order_id': orderId,
+    });
+    return const MagicPayReply(201, {'stored': true});
   }
 }
 
@@ -97,7 +117,9 @@ void main() {
 
       expect(r.status, KioskPaymentStatus.failed);
       expect(r.paymentRef, isNull);
-      expect(r.message, 'Do not honor');
+      expect(r.message, 'Do not honor'); // raw, for the log; UI maps reason
+      expect(r.reason, KioskPaymentFailure.declined);
+      expect(r.definitive, isTrue);
     });
 
     test('canceled at the terminal → canceled', () async {
@@ -117,14 +139,91 @@ void main() {
       expect(r.paymentRef, '55');
     });
 
-    test('hard timeout: 5 min of 2 s polls, then failed + terminal cancel',
-        () async {
+    test('hard timeout: 5 min of 2 s polls, terminal cancel, 30 s grace, '
+        'then failed + NOT definitive (retry must reuse the key)', () async {
       final r = await service.pay(amount: 4, idempotencyKey: 'k-5');
 
       expect(r.status, KioskPaymentStatus.failed);
-      expect(r.message, contains('timed out'));
-      expect(api.statusCalls.length, 150); // 300 s / 2 s
+      expect(r.reason, KioskPaymentFailure.timedOut);
+      expect(r.definitive, isFalse);
+      expect(api.statusCalls.length, 150 + 15); // 300 s + 30 s grace, / 2 s
       expect(api.cancels, ['ref-1']);
+    });
+
+    test('timeout, then the gateway confirms the cancel → canceled, '
+        'definitive', () async {
+      api.statusReplies.addAll(List.filled(150, const MagicPayReply(
+          200, {'status': 'pending'})));
+      api.statusReplies.add(const MagicPayReply(200, {'status': 'canceled'}));
+      final r = await service.pay(amount: 4, idempotencyKey: 'k-5b');
+      expect(r.reason, KioskPaymentFailure.timedOut);
+      expect(r.definitive, isTrue);
+    });
+
+    test('definitive vs ambiguous outcomes', () async {
+      Future<KioskPaymentResult> run(MagicPayReply? status,
+          {MagicPayReply? start}) {
+        api.startReply = start ??
+            const MagicPayReply(200, {'reference': 'ref-1', 'status': 'pending'});
+        if (status != null) api.statusReplies.add(status);
+        return service.pay(amount: 1, idempotencyKey: 'k');
+      }
+
+      expect((await run(const MagicPayReply(200, {'status': 'declined'})))
+          .definitive, isTrue);
+      expect((await run(const MagicPayReply(200, {'status': 'canceled'})))
+          .definitive, isTrue);
+      expect((await run(const MagicPayReply(200, {'status': 'device_busy'})))
+          .definitive, isTrue);
+      expect((await run(const MagicPayReply(200, {'status': 'error'})))
+          .definitive, isFalse);
+      expect((await run(null, start: const MagicPayReply(null, {})))
+          .definitive, isFalse);
+      expect((await run(null, start: const MagicPayReply(502, {})))
+          .definitive, isFalse);
+      expect((await run(const MagicPayReply(200, {'status': 'approved'})))
+          .definitive, isFalse); // approved without a transaction id
+    });
+
+    test('customer cancel: polls only the grace window, then stops', () async {
+      api.onStatus = (n) {
+        if (n == 3) service.cancel();
+      };
+      final r = await service.pay(amount: 4, idempotencyKey: 'k-c');
+      expect(api.cancels, ['ref-1']);
+      expect(api.statusCalls.length, 3 + 15); // 30 s grace / 2 s
+      expect(r.status, isNot(KioskPaymentStatus.paid));
+    });
+
+    test('approved after cancel is never reported as paid', () async {
+      api.onStatus = (n) {
+        if (n == 2) {
+          service.cancel();
+          api.statusReplies.add(const MagicPayReply(
+              200, {'status': 'approved', 'transaction_id': '77'}));
+        }
+      };
+      final r = await service.pay(amount: 4, idempotencyKey: 'k-ac');
+      expect(r.status, KioskPaymentStatus.failed);
+      expect(r.reason, KioskPaymentFailure.approvedAfterCancel);
+      expect(r.paymentRef, '77');
+      expect(r.definitive, isFalse);
+    });
+
+    test('reconcile sends kind, transaction, 2-decimal amount, order', () async {
+      expect(
+          await service.reconcile(
+              kind: 'record_failed',
+              transactionId: '9',
+              amount: 3,
+              orderId: 12),
+          isTrue);
+      expect(api.reconciles.single, {
+        'kind': 'record_failed',
+        'transaction_id': '9',
+        'amount': '3.00',
+        'order_id': 12
+      });
     });
 
     test('start refused (e.g. device has no terminal) → failed with the '

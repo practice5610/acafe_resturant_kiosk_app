@@ -3,11 +3,32 @@ import 'dart:async';
 /// Result of a terminal payment attempt.
 enum KioskPaymentStatus { paid, failed, canceled }
 
+/// Why a payment did not complete, for a customer-safe message. Null when the
+/// implementation doesn't classify (the simulator).
+enum KioskPaymentFailure {
+  declined,
+  canceled,
+  timedOut,
+  readerBusy,
+  unreachable,
+  readerError,
+  approvedAfterCancel,
+}
+
 class KioskPaymentResult {
   final KioskPaymentStatus status;
   final String? paymentRef;
   final String? message;
-  const KioskPaymentResult(this.status, {this.paymentRef, this.message});
+
+  /// True only when the gateway gave a FINAL "no charge" answer (declined,
+  /// canceled, reader busy). Then a retry may safely use a new idempotency
+  /// key. False for anything ambiguous (timeout, network, unknown): a retry
+  /// must reuse the key, or a sale that landed late could be charged twice.
+  final bool definitive;
+
+  final KioskPaymentFailure? reason;
+  const KioskPaymentResult(this.status,
+      {this.paymentRef, this.message, this.definitive = false, this.reason});
 }
 
 /// Abstraction over the physical card terminal (Mollie A35).
