@@ -534,8 +534,15 @@ class _KioskCustomizeRoute<T> extends PageRoute<T> {
   @override
   Color? get barrierColor => KioskColors.scrim;
 
+  /// Tapping the scrim outside the portrait sheet closes it, the same as the
+  /// close button (a plain pop, so abandon analytics still fire on dispose).
+  /// Version A / the wide fallback cover the whole screen, so their barrier
+  /// is never reachable.
   @override
-  String? get barrierLabel => null;
+  bool get barrierDismissible => true;
+
+  @override
+  String? get barrierLabel => 'Dismiss';
 
   @override
   bool get maintainState => true;
