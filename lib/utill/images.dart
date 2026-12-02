@@ -393,4 +393,12 @@ class Images {
   static String getShareIcon(String name) => 'assets/icon/$name.png';
 
 
+
+  // Portrait customize sheet (Figma 2660:1069 et al.).
+  static const String kioskSheetClose = 'assets/svg/kiosk_sheet_close.svg';
+  static const String kioskSheetMinus = 'assets/svg/kiosk_sheet_minus.svg';
+  static const String kioskSheetPlus = 'assets/svg/kiosk_sheet_plus.svg';
+  static const String kioskSheetChipX = 'assets/svg/kiosk_sheet_chip_x.svg';
+  static const String kioskSheetRadioOn = 'assets/svg/kiosk_sheet_radio_on.svg';
+  static const String kioskSheetRadioOff = 'assets/svg/kiosk_sheet_radio_off.svg';
 }

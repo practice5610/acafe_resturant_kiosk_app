@@ -41,6 +41,26 @@ class KioskColors {
 
   /// Combo / latest-item card outline: black at 25%.
   static const Color comboBorder = Color(0x40000000);
+
+  // ---- Customize sheet (Figma 2660:1069 / 1307 / 1547 / 1792 / 2015) ----
+
+  /// Scrim over the menu behind the sheet: black at 55%.
+  static const Color scrim = Color(0x8C000000);
+
+  /// Summary tile thumb, × chip and qty-badge outline.
+  static const Color choiceBorder = Color(0xFFCCC4B0);
+
+  /// Empty summary tile: dashed outline and "+" glyph; unselected radio ring.
+  static const Color choiceEmpty = Color(0xFFB9B5A6);
+
+  /// Empty summary tile caption.
+  static const Color choiceEmptyLabel = Color(0xFF8C877A);
+
+  /// Option price delta ("+ €0.70").
+  static const Color optionPrice = Color(0xFF595959);
+
+  /// Blocked primary button fill (existing step-flow rule: black at 25%).
+  static const Color primaryDisabled = Color(0x40000000);
 }
 
 class KioskSpacing {
@@ -152,6 +172,125 @@ class KioskSpacing {
   static const double cartCount = 84;
 }
 
+/// Customize sheet geometry, Figma px inside the 2572-wide "option sheet".
+/// Vertical positions are from the sheet's top edge.
+class KioskSheetSpacing {
+  KioskSheetSpacing._();
+
+  /// Sheet height in the short states (1069 / 1547 / 1792): the floor.
+  static const double minHeight = 2781;
+
+  /// The sheet may grow up to the menu body's top (KioskSpacing.bodyTop),
+  /// so the A/CAFÉ header stays visible behind the scrim.
+  static const double maxTop = KioskSpacing.bodyTop;
+
+  static const double inset = 100; // close, question, grid, footer buttons
+
+  // Close button.
+  static const double closeTop = 84;
+  static const double close = 132;
+  static const double closeBorder = 6;
+  static const double closeIcon = 56;
+
+  // Step bar (centred).
+  static const double stepTop = 84;
+  static const double step = 132;
+  static const double stepBorder = 6;
+  static const double stepGap = 48;
+  static const double stepLine = 250;
+  static const double stepLineHeight = 7;
+
+  // Product header: one photo slot (1792's 560x420 at 90,238; its centre
+  // matches the drink's 340-wide slot in 1069) and the info column beside it,
+  // vertically centred on the photo.
+  static const double photoLeft = 90;
+  static const double photoTop = 238;
+  static const double photoWidth = 560;
+  static const double photoHeight = 420;
+  static const double infoLeft = 710;
+  static const double infoGap = 24;
+  static const double nameBadgeGap = 28;
+  static const double headerBadge = 84;
+  static const double headerBadgeGlyph = 48;
+  static const double headerBadgeGap = 20;
+
+  // "Your choices" strip. The tile is the 2305:14488 component, drawn here at
+  // 1.05x its original artboard size (294 vs 280 wide).
+  static const double choicesLeft = 74;
+  static const double choicesTop = 700;
+  static const double choiceTileScale = 1.05; // overflow "+N" tile only
+  static const double choiceTileWidth = 294;
+  static const double choiceOverlap = 26.25;
+  static const double choicePadTop = 21;
+  static const double choicePadH = 5.25;
+  static const double choiceThumb = 168;
+  static const double choiceThumbRadius = 34.125;
+  static const double choiceThumbBorder = 3;
+  static const double choiceDashBorder = 3.938;
+  static const double choiceImage = 136.5;
+  static const double choiceLabelGap = 18.375;
+  static const double choiceLabelHeight = 77.438;
+  static const double choiceRemove = 57.75;
+  static const double choiceRemoveIcon = 26.25;
+  static const double choiceRemoveLeft = 128.63;
+  static const double choiceRemoveTop = -18.38;
+  static const double choiceQty = 64;
+  // 2660:1529 at (786.5, 833) vs its thumb at (672.5, 721).
+  static const double choiceQtyLeft = 114;
+  static const double choiceQtyTop = 112;
+
+  // Step body: question block, then the options grid.
+  static const double bodyTop = 1025;
+  static const double questionPillGap = 32;
+  static const double questionHelperGap = 14;
+  static const double pillBorder = 3.6;
+  static const double pillPadH = 42;
+  static const double pillPadV = 18;
+  static const double pillRadius = 89;
+  static const double gridTop = 1235;
+  static const double gridGap = 28;
+  static const double gridToFooter = 46; // 2997 -> 3043 in 2015
+
+  // Compact option tile (3 across).
+  static const double tileColumns = 3;
+  static const double tileWidth = 772;
+  static const double tileHeight = 330;
+  static const double tileRadius = 45;
+  static const double tileBorder = 3;
+  static const double tileBorderSelected = 4;
+  static const double tilePadH = 86;
+  static const double tilePadBottom = 32;
+  static const double tileTextGap = 8;
+  static const double tilePriceRow = 48;
+  static const double tileAllergenTop = 212;
+  static const double tileAllergen = 64;
+  static const double tileAllergenGlyph = 36.571;
+  static const double tileAllergenGap = 10;
+  static const double tileCounterZone = 110;
+  static const double tileSign = 44;
+  static const double tileQtyBadge = 64;
+  static const double tileQtyBadgeTop = -18;
+  static const double tileQtyBadgeRight = -12; // 720 + 64 - 772
+
+  // Large image card (cup / can, 2 across).
+  static const double cardColumns = 2;
+  static const double cardWidth = 1172;
+  static const double cardHeight = 860;
+  static const double cardPhotoWidth = 500;
+  static const double cardPhotoHeight = 600;
+  static const double cardLabelGap = 48;
+  static const double radio = 52;
+  static const double radioInset = 32;
+
+  // Footer.
+  static const double footerHeight = 336;
+  static const double footerButtonTop = 10;
+  static const double buttonHeight = 252;
+  static const double buttonGap = 28;
+  static const double buttonRadius = 30;
+  static const double previousBorder = 8;
+}
+
 class KioskRadius {
   KioskRadius._();
 
@@ -163,6 +302,7 @@ class KioskRadius {
   static const double pill = 80.212;
   static const double badgePopular = 8.2;
   static const double badgePill = 999;
+  static const double sheet = 80; // top corners only
 }
 
 class KioskShadows {
@@ -180,10 +320,7 @@ class KioskTextStyles {
   static TextStyle _s(TextStyle base, double size, double u,
           {Color color = KioskColors.ink, double? height}) =>
       base.copyWith(
-          fontSize: size * u,
-          height: height,
-          letterSpacing: 0,
-          color: color);
+          fontSize: size * u, height: height, letterSpacing: 0, color: color);
 
   /// category label — Loew ExtraBold 34.
   static TextStyle railLabel(double u) => _s(loewExtraBold, 34, u);
@@ -204,8 +341,7 @@ class KioskTextStyles {
   static TextStyle cardPrice(double u) => _s(loewMedium, 52, u);
 
   /// Info "i" — Loew Bold 28.6.
-  static TextStyle info(double u) =>
-      _s(loewBold, 28.6, u, color: Colors.white);
+  static TextStyle info(double u) => _s(loewBold, 28.6, u, color: Colors.white);
 
   /// Badge — Loew ExtraBold 30.75.
   static TextStyle badge(double u) =>
@@ -216,8 +352,7 @@ class KioskTextStyles {
       _s(scotchDisplayCondLight, 76, u, height: 0.94);
 
   /// Combo card price — Swiss 721 Light 46, line-height 1.
-  static TextStyle comboPrice(double u) =>
-      _s(swiss721Light, 46, u, height: 1);
+  static TextStyle comboPrice(double u) => _s(swiss721Light, 46, u, height: 1);
 
   /// Combo "+" — Loew ExtraBold 52.
   static TextStyle comboPlus(double u) =>
@@ -229,4 +364,65 @@ class KioskTextStyles {
 
   /// Cart count — Loew ExtraBold 44.
   static TextStyle cartCount(double u) => _s(loewExtraBold, 44, u);
+
+  // ---- Customize sheet ----
+
+  /// Product name — Loew ExtraBold 84.
+  static TextStyle sheetName(double u) => _s(loewExtraBold, 84, u);
+
+  /// Product description — Swiss 721 Light 50.
+  static TextStyle sheetDescription(double u) => _s(swiss721Light, 50, u);
+
+  /// Product price — Loew ExtraBold 68.
+  static TextStyle sheetPrice(double u) => _s(loewExtraBold, 68, u);
+
+  /// Summary tile caption — Loew Medium 36.75 (filled, black) / Loew Bold
+  /// #8C877A (empty), line-height 1.05.
+  static TextStyle choiceLabel(double u, {required bool filled}) => filled
+      ? _s(loewMedium, 36.75, u, height: 1.05)
+      : _s(loewBold, 36.75, u,
+          height: 1.05, color: KioskColors.choiceEmptyLabel);
+
+  /// Empty summary tile "+" — Loew Medium 73.5, #B9B5A6.
+  static TextStyle choicePlus(double u) =>
+      _s(loewMedium, 73.5, u, height: 1, color: KioskColors.choiceEmpty);
+
+  /// Summary tile qty — Loew Bold 37.647.
+  static TextStyle choiceQty(double u) => _s(loewBold, 37.647, u);
+
+  /// Step numeral — Loew ExtraBold 64.
+  static TextStyle stepNumber(double u, {required bool filled}) =>
+      _s(loewExtraBold, 64, u,
+          color: filled ? KioskColors.onInk : KioskColors.ink);
+
+  /// Question — Loew ExtraBold 80.
+  static TextStyle question(double u) => _s(loewExtraBold, 80, u);
+
+  /// OPTIONAL / REQUIRED pill — Loew Medium 43.2.
+  static TextStyle requirementPill(double u) => _s(loewMedium, 43.2, u);
+
+  /// Helper line ("Choose up to 1") — Swiss 721 Light 50.
+  static TextStyle helper(double u) => _s(swiss721Light, 50, u);
+
+  /// Option label — Loew ExtraBold 46, line-height 1.02.
+  static TextStyle optionLabel(double u) =>
+      _s(loewExtraBold, 46, u, height: 1.02);
+
+  /// Option price — Swiss 721 Light 40, #595959.
+  static TextStyle optionPrice(double u) =>
+      _s(swiss721Light, 40, u, color: KioskColors.optionPrice);
+
+  /// Option qty badge — Loew Bold 36 on black.
+  static TextStyle optionQty(double u) =>
+      _s(loewBold, 36, u, color: KioskColors.onInk);
+
+  /// Large card label (Cup / Can) — Loew Bold 56.
+  static TextStyle cardLabel(double u) => _s(loewBold, 56, u);
+
+  /// PREVIOUS — Loew Bold 72.
+  static TextStyle previous(double u) => _s(loewBold, 72, u);
+
+  /// NEXT / ADD TO CART — Loew ExtraBold 72, cream.
+  static TextStyle primary(double u) =>
+      _s(loewExtraBold, 72, u, color: KioskColors.onInk);
 }
