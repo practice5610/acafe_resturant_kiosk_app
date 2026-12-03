@@ -302,6 +302,7 @@ class Product {
     productType=  json["product_type"];
     if(json['branch_product'] != null) {
       _branchProduct =  BranchProduct.fromJson(json['branch_product']);
+      _copyOptionAllergens(_variations, _branchProduct!.variations);
       _price = _branchProduct!.price ?? _price;
       _discount = _branchProduct!.discount ?? _discount;
       _discountType = _branchProduct!.discountType ?? _discountType;
@@ -379,6 +380,36 @@ class Product {
     return data;
   }
 }
+
+/// The API declares option allergens on the top-level `variations` only, while
+/// the branch pivot's structure is what gets drawn when it is non-empty. Carry
+/// them across by group name + option label, the key the backend stores.
+void _copyOptionAllergens(List<Variation>? from, List<Variation>? to) {
+  String key(String? group, String? label) =>
+      '${group?.trim().toLowerCase()}\n${label?.trim().toLowerCase()}';
+  final Map<String, List<ProductTag>> known = {
+    for (final Variation group in from ?? const <Variation>[])
+      for (final VariationValue value
+          in group.variationValues ?? const <VariationValue>[])
+        if (value.allergens.isNotEmpty)
+          key(group.name, value.level): value.allergens,
+  };
+  if (known.isEmpty) return;
+  for (final Variation group in to ?? const <Variation>[]) {
+    for (final VariationValue value
+        in group.variationValues ?? const <VariationValue>[]) {
+      if (value.allergens.isEmpty) {
+        value.allergens = known[key(group.name, value.level)] ?? const [];
+      }
+    }
+  }
+}
+
+List<ProductTag> _readAllergens(dynamic raw) => [
+      if (raw is List)
+        for (final dynamic v in raw)
+          if (v is Map) ProductTag.fromJson(Map<String, dynamic>.from(v)),
+    ];
 
 class ProductTag {
   int? id;
@@ -499,18 +530,24 @@ class VariationValue {
   String? level;
   double? optionPrice;
   String? image;
+  List<ProductTag> allergens = const [];
 
-  VariationValue({this.level, this.optionPrice, this.image});
+  VariationValue(
+      {this.level, this.optionPrice, this.image, this.allergens = const []});
 
   VariationValue.fromJson(Map<String, dynamic> json) {
     level = json['label']?.toString();
     optionPrice = double.tryParse('${json['optionPrice']}') ?? 0;
     image = json['image']?.toString();
+    allergens = _readAllergens(json['allergens']);
   }
 
   Map<String, dynamic> toJson() {
     final Map<String, dynamic> data = <String, dynamic>{};
     data['label'] = level;
+    if (allergens.isNotEmpty) {
+      data['allergens'] = allergens.map((t) => t.toJson()).toList();
+    }
     data['optionPrice'] = optionPrice;
     if (image != null && image!.isNotEmpty) {
       data['image'] = image;
@@ -587,9 +624,11 @@ class AddOns {
   double? _tax; // percentage
   String? _image;
   bool _isDefault = false;
+  List<ProductTag> _allergens = const [];
 
   AddOns({int? id, String? name, double? price, String? createdAt, String? updatedAt, double? tax, String? image,
-        bool isDefault = false}) {
+        bool isDefault = false, List<ProductTag> allergens = const []}) {
+    _allergens = allergens;
     _id = id;
     _name = name;
     _price = price;
@@ -613,6 +652,8 @@ class AddOns {
   /// opens, never chargeable, and the customer cannot turn it off.
   bool get isDefault => _isDefault;
 
+  List<ProductTag> get allergens => _allergens;
+
   /// What this add-on adds to the line. A default is included in the product
   /// price, so it adds nothing — mirrors AddOn::effectivePrice() server-side,
   /// which is what actually gets written to the order.
@@ -629,6 +670,7 @@ class AddOns {
     // The API casts this to a real bool, but older payloads (and the local
     // toJson round-trip below) can carry 1 / "1" — accept all three.
     _isDefault = json['is_default'] == true || '${json['is_default']}' == '1';
+    _allergens = _readAllergens(json['allergens']);
   }
 
   Map<String, dynamic> toJson() {
@@ -641,6 +683,9 @@ class AddOns {
     data['tax'] = _tax;
     data['image'] = _image;
     data['is_default'] = _isDefault;
+    if (_allergens.isNotEmpty) {
+      data['allergens'] = _allergens.map((t) => t.toJson()).toList();
+    }
     return data;
   }
 }

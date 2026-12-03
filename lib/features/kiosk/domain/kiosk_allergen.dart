@@ -117,9 +117,14 @@ KioskAllergen? kioskAllergenForTag(String value) {
 /// [ProductTag.isKioskFilter] wins over both. A pill that happens to be called
 /// "Nuts" is a category, not a warning, so it can never quietly hide half the
 /// menu.
-Set<KioskAllergen> kioskProductAllergens(Product product) {
+Set<KioskAllergen> kioskProductAllergens(Product product) =>
+    kioskTagAllergens(product.tags ?? const <ProductTag>[]);
+
+/// The allergens named by a tag list — a product's, an add-on's or a variation
+/// option's.
+Set<KioskAllergen> kioskTagAllergens(Iterable<ProductTag> tags) {
   final Set<KioskAllergen> found = <KioskAllergen>{};
-  for (final ProductTag tag in product.tags ?? const <ProductTag>[]) {
+  for (final ProductTag tag in tags) {
     if (tag.isKioskFilter == true) continue;
     final KioskAllergen? allergen = kioskAllergenForTag(tag.tag ?? '');
     if (allergen != null) found.add(allergen);
