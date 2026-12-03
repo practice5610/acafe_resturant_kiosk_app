@@ -37,6 +37,8 @@ class AppConstants {
   // MagicPay card terminal (US branch). Device-token auth; the terminal id is
   // read server-side from the device row, never sent from the app.
   static const String kioskPaymentStartUri = '/api/v1/kiosk/payment/start';
+  // The server's total for the cart, asked before the card is charged.
+  static const String kioskOrderQuoteUri = '/api/v1/kiosk/order/quote';
   static const String kioskPaymentStatusUri = '/api/v1/kiosk/payment/status';
   static const String kioskPaymentCancelUri = '/api/v1/kiosk/payment/cancel';
   static const String kioskPaymentRecordUri = '/api/v1/kiosk/payment/record';

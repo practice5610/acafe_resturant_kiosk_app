@@ -13,6 +13,9 @@ enum KioskPaymentFailure {
   unreachable,
   readerError,
   approvedAfterCancel,
+  // payment/start refused the quote (expired, or not the quoted amount):
+  // nothing was charged; check the total again.
+  quoteExpired,
 }
 
 class KioskPaymentResult {

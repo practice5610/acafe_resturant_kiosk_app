@@ -75,6 +75,7 @@ class StubTerminalMagicPayApi implements MagicPayApi {
   Future<MagicPayReply> start({
     required String amount,
     required String idempotencyKey,
+    String? quoteId,
   }) async {
     // The mode is fixed per sale, so changing the panel mid-sale is harmless.
     _mode = StubTerminalSettings.mode.value;
@@ -86,7 +87,8 @@ class StubTerminalMagicPayApi implements MagicPayApi {
       case StubTerminalMode.live:
       case StubTerminalMode.approve:
       case StubTerminalMode.pollErrors:
-        return real.start(amount: amount, idempotencyKey: idempotencyKey);
+        return real.start(
+            amount: amount, idempotencyKey: idempotencyKey, quoteId: quoteId);
       case StubTerminalMode.decline:
       case StubTerminalMode.customerCancel:
       case StubTerminalMode.noResponse:

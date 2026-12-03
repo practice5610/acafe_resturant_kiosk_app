@@ -285,6 +285,8 @@ String? posPaymentFailureText(KioskPaymentResult r) {
     case KioskPaymentFailure.approvedAfterCancel:
       return 'The card was charged after the payment was cancelled. '
           'No order was placed -- refund or reconcile it.';
+    case KioskPaymentFailure.quoteExpired:
+      return 'The order total changed. Nothing was charged; try again.';
   }
 }
 

@@ -23,8 +23,14 @@ class _FakeApi implements MagicPayApi {
 
   @override
   Future<MagicPayReply> start(
-      {required String amount, required String idempotencyKey}) async {
-    starts.add({'amount': amount, 'idempotency_key': idempotencyKey});
+      {required String amount,
+      required String idempotencyKey,
+      String? quoteId}) async {
+    starts.add({
+      'amount': amount,
+      'idempotency_key': idempotencyKey,
+      if (quoteId != null) 'quote_id': quoteId,
+    });
     return startReply;
   }
 
@@ -107,6 +113,35 @@ void main() {
       expect(api.starts.single.containsKey('poi_device_id'), isFalse);
       expect(api.statusCalls, ['ref-1', 'ref-1']);
       expect(waits, everyElement(const Duration(seconds: 2)));
+    });
+
+    test('payQuoted sends the quote id with the amount', () async {
+      api.statusReplies.add(const MagicPayReply(
+          200, {'status': 'approved', 'transaction_id': '987'}));
+
+      final r = await service.payQuoted(
+          amount: 13.5, idempotencyKey: 'k-q', quoteId: 'q-1');
+
+      expect(r.status, KioskPaymentStatus.paid);
+      expect(api.starts.single,
+          {'amount': '13.50', 'idempotency_key': 'k-q', 'quote_id': 'q-1'});
+    });
+
+    test('a refused quote (expired / other amount) is a definite no-charge',
+        () async {
+      for (final code in ['quote-expired', 'amount-not-quoted']) {
+        api.startReply = MagicPayReply(409, {
+          'errors': [
+            {'code': code, 'message': 'x'}
+          ]
+        });
+        final r = await service.payQuoted(
+            amount: 5, idempotencyKey: 'k', quoteId: 'q-old');
+        expect(r.status, KioskPaymentStatus.failed);
+        expect(r.reason, KioskPaymentFailure.quoteExpired, reason: code);
+        expect(r.definitive, isTrue, reason: code);
+      }
+      expect(api.statusCalls, isEmpty);
     });
 
     test('declined → failed with the gateway message, no paymentRef', () async {

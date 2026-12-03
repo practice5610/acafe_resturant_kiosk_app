@@ -34,6 +34,7 @@ abstract class MagicPayApi {
   Future<MagicPayReply> start({
     required String amount,
     required String idempotencyKey,
+    String? quoteId,
   });
   Future<MagicPayReply> status(String reference);
   Future<MagicPayReply> cancel(String reference);
@@ -62,9 +63,14 @@ class DioMagicPayApi implements MagicPayApi {
   Future<MagicPayReply> start({
     required String amount,
     required String idempotencyKey,
+    String? quoteId,
   }) =>
       _send(() => dioClient.post(AppConstants.kioskPaymentStartUri,
-          data: {'amount': amount, 'idempotency_key': idempotencyKey},
+          data: {
+            'amount': amount,
+            'idempotency_key': idempotencyKey,
+            if (quoteId != null) 'quote_id': quoteId,
+          },
           options: _options));
 
   @override
@@ -171,6 +177,16 @@ class MagicPayKioskPaymentService implements KioskPaymentService {
   Future<KioskPaymentResult> pay({
     required double amount,
     required String idempotencyKey,
+  }) =>
+      payQuoted(amount: amount, idempotencyKey: idempotencyKey);
+
+  /// [pay] against a `kiosk/order/quote`: the server charges only the quoted
+  /// total. A refused quote comes back as [KioskPaymentFailure.quoteExpired]
+  /// (nothing charged: check the total again and start over).
+  Future<KioskPaymentResult> payQuoted({
+    required double amount,
+    required String idempotencyKey,
+    String? quoteId,
   }) async {
     _reference = null;
     _cancelRequested = false;
@@ -178,8 +194,16 @@ class MagicPayKioskPaymentService implements KioskPaymentService {
     final MagicPayReply started = await api.start(
       amount: money(amount),
       idempotencyKey: idempotencyKey,
+      quoteId: quoteId,
     );
     final String reference = '${started.body['reference'] ?? ''}';
+    if (started.statusCode == 409 &&
+        const ['quote-expired', 'amount-not-quoted']
+            .contains(_errorCode(started.body))) {
+      _logRaw('start refused the quote', started.errorMessage);
+      return const KioskPaymentResult(KioskPaymentStatus.failed,
+          definitive: true, reason: KioskPaymentFailure.quoteExpired);
+    }
     if (!started.ok || reference.isEmpty) {
       _logRaw('start failed http=${started.statusCode}', started.errorMessage);
       // Never definitive: the backend may have reached the gateway before the
@@ -357,6 +381,15 @@ class MagicPayKioskPaymentService implements KioskPaymentService {
 
   /// Amount on the wire: always two decimals, as the gateway expects.
   static String money(double amount) => amount.toStringAsFixed(2);
+
+  static String? _errorCode(Map<String, dynamic> body) {
+    final dynamic errors = body['errors'];
+    if (errors is List && errors.isNotEmpty && errors.first is Map) {
+      final dynamic code = (errors.first as Map)['code'];
+      return code == null ? null : '$code';
+    }
+    return null;
+  }
 
   static String? _message(Map<String, dynamic> body) {
     final dynamic message = body['message'];

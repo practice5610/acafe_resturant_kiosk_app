@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:acafe_customer/common/responsive/kiosk_layout.dart';
 import 'package:acafe_customer/common/responsive/kiosk_responsive.dart';
+import 'package:acafe_customer/features/kiosk/domain/kiosk_order_quote.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_place_order.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_ui.dart';
@@ -21,9 +22,12 @@ import 'package:acafe_customer/localization/language_constrants.dart';
 import 'package:acafe_customer/utill/styles.dart';
 import 'package:provider/provider.dart';
 
-enum _Phase { processing, canceling, submitting, failed }
+enum _Phase { checking, priceChanged, processing, canceling, submitting, failed }
 
 /// Drives the terminal payment state machine (MagicPay, US branch):
+/// checking (kiosk/order/quote: the server's total, BEFORE any charge)
+///   → same total → processing (charges exactly the quoted total)
+///   → new total  → priceChanged: Pay the new total / Back
 /// processing → paid → place order → record payment → pop with the order
 /// processing → declined/canceled → Retry / Stop(30)
 /// paid → order post failed → Retry (re-submits the ORDER, never re-charges)
@@ -67,8 +71,18 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
   /// Charged although the sale was cancelled: staff must reconcile.
   bool _staffNeeded = false;
 
-  _Phase _phase = _Phase.processing;
+  _Phase _phase = _Phase.checking;
   double _amount = 0;
+
+  /// The server's quote for [_amount]; payment/start charges only that.
+  /// Null until checked, and again after the server refuses it (expired).
+  String? _quoteId;
+
+  /// A quote that came back with a different total, waiting for the customer.
+  KioskQuote? _changedQuote;
+
+  /// Automatic re-checks after an expired quote, per Pay/Retry tap.
+  int _requotes = 0;
   Timer? _stopTimer;
   int _stopCountdown = 30;
   String? _paymentRef;
@@ -107,13 +121,49 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
       _idempotencyKey = _newKey();
       _newKeyOnRetry = false;
     }
+    // Check the total with the server BEFORE anything is charged.
+    if (_quoteId == null) {
+      setState(() {
+        _phase = _Phase.checking;
+        _errorMessage = null;
+      });
+      final KioskQuote quote = await quoteKioskOrder(context, amount: _amount);
+      if (!mounted) return;
+      if (!quote.ok) {
+        developer.log('order quote failed: ${quote.code} ${quote.message}',
+            name: 'magicpay');
+        _errorMessage = quote.code == null
+            ? (getTranslated('kiosk_quote_failed', context) ??
+                'We could not check your order. Please try again.')
+            : quote.message;
+        _showFailure();
+        return;
+      }
+      if (quote.differsFrom(_amount)) {
+        setState(() {
+          _changedQuote = quote;
+          _phase = _Phase.priceChanged;
+        });
+        return;
+      }
+      _amount = quote.total;
+      _quoteId = quote.quoteId;
+    }
     setState(() {
       _phase = _Phase.processing;
       _errorMessage = null;
     });
-    final result =
-        await _payment.pay(amount: _amount, idempotencyKey: _idempotencyKey);
+    final result = await _payment.payQuoted(
+        amount: _amount, idempotencyKey: _idempotencyKey, quoteId: _quoteId);
     if (!mounted) return;
+    if (result.reason == KioskPaymentFailure.quoteExpired) {
+      // Nothing was charged: check the total again (once) and carry on.
+      _quoteId = null;
+      if (_requotes++ < 1) {
+        await _startPayment();
+        return;
+      }
+    }
     _newKeyOnRetry = result.definitive;
     final bool customerCanceled = _phase == _Phase.canceling;
 
@@ -171,6 +221,9 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
       case KioskPaymentFailure.approvedAfterCancel:
         return t('magicpay_reader_error',
             'The card reader had a problem. Please try again.');
+      case KioskPaymentFailure.quoteExpired:
+        return t('kiosk_quote_failed',
+            'We could not check your order. Please try again.');
       case null:
         return result.message;
     }
@@ -282,8 +335,20 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
     });
   }
 
+  /// The customer accepted the server's new total: charge that.
+  void _payNewTotal() {
+    final KioskQuote? quote = _changedQuote;
+    if (quote == null) return;
+    _changedQuote = null;
+    _amount = quote.total;
+    _quoteId = quote.quoteId;
+    _requotes = 0;
+    _startPayment();
+  }
+
   void _retry() {
     _stopTimer?.cancel();
+    _requotes = 0;
     if (_failedAtSubmit) {
       // Already paid — only the order post failed; re-submit, don't re-charge.
       _failedAtSubmit = false;
@@ -322,10 +387,19 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
             return Stack(
               children: [
                 Center(
-                  child: _phase == _Phase.failed
+                  child: _phase == _Phase.failed ||
+                          _phase == _Phase.priceChanged
                       ? const SizedBox()
                       : _processingView(s),
                 ),
+                if (_phase == _Phase.priceChanged && _changedQuote != null)
+                  _PriceChangedModal(
+                    s: s,
+                    maxWidth: constraints.maxWidth,
+                    newTotal: _changedQuote!.total,
+                    onPay: _payNewTotal,
+                    onBack: _exitToConfirm,
+                  ),
                 if (_phase == _Phase.failed)
                   _FailureModal(
                     s: s,
@@ -364,8 +438,12 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
             _phase == _Phase.submitting
                 ? (getTranslated('placing_your_order', context) ??
                     'Placing your order…')
-                : (getTranslated('follow_instructions_on_reader', context) ??
-                    'Follow the instructions on the card reader'),
+                : _phase == _Phase.checking
+                    ? (getTranslated('kiosk_checking_order', context) ??
+                        'Checking your order…')
+                    : (getTranslated('follow_instructions_on_reader',
+                            context) ??
+                        'Follow the instructions on the card reader'),
             textAlign: TextAlign.center,
             style: loewExtraBold.copyWith(
               fontSize: 64 * s,
@@ -511,6 +589,97 @@ class _FailureModal extends StatelessWidget {
                     ),
                   ),
                 ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The server priced the order differently from the kiosk (a price changed
+/// since the menu loaded). Nothing has been charged; the customer either pays
+/// the new total or goes back to the order. Same card as [_FailureModal].
+class _PriceChangedModal extends StatelessWidget {
+  final double s;
+  final double maxWidth;
+  final double newTotal;
+  final VoidCallback onPay;
+  final VoidCallback onBack;
+  const _PriceChangedModal({
+    required this.s,
+    required this.maxWidth,
+    required this.newTotal,
+    required this.onPay,
+    required this.onBack,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final double cardWidth = kioskBounded(
+      1640 * s,
+      min: math.min(320.0, maxWidth * 0.86),
+      max: maxWidth * 0.86,
+    );
+    final String total = PriceConverterHelper.convertPrice(newTotal);
+    final String newTotalText =
+        getTranslated('kiosk_new_total', context) ?? 'Your new total is';
+    final String payText = getTranslated('pay', context) ?? 'Pay';
+    return Container(
+      color: const Color(0xFF1E1E1E).withValues(alpha: 0.45),
+      alignment: Alignment.center,
+      child: Container(
+        width: cardWidth,
+        margin: EdgeInsets.all(48 * s),
+        padding: EdgeInsets.all(88 * s),
+        decoration: BoxDecoration(
+          color: KioskUI.pageBg,
+          borderRadius: BorderRadius.circular(48 * s),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.info_outline, size: 96 * s, color: KioskUI.dark),
+            SizedBox(height: 32 * s),
+            Text(
+              getTranslated('kiosk_prices_updated', context) ??
+                  'Prices have been updated',
+              textAlign: TextAlign.center,
+              style: loewExtraBold.copyWith(
+                fontSize: 56 * s,
+                color: KioskUI.dark,
+              ),
+            ),
+            SizedBox(height: 16 * s),
+            Text(
+              '$newTotalText $total',
+              textAlign: TextAlign.center,
+              style: loewMedium.copyWith(
+                fontSize: 32 * s,
+                color: KioskUI.text,
+              ),
+            ),
+            SizedBox(height: 48 * s),
+            Row(
+              children: [
+                Expanded(
+                  child: _Btn(
+                    s: s,
+                    label: '$payText $total',
+                    filled: true,
+                    onTap: onPay,
+                  ),
+                ),
+                SizedBox(width: 24 * s),
+                Expanded(
+                  child: _Btn(
+                    s: s,
+                    label: getTranslated('back', context) ?? 'Back',
+                    filled: false,
+                    onTap: onBack,
+                  ),
+                ),
               ],
             ),
           ],
