@@ -15,7 +15,7 @@ $_tag ────────── REQUEST ──────────
   BASE URL : ${options.baseUrl}
   PATH     : ${options.path}
   FULL URL : ${options.uri}
-  HEADERS  : ${_sanitizeHeaders(options.headers)}
+  HEADERS  : ${sanitizeHeaders(options.headers)}
   QUERY    : ${options.queryParameters.isEmpty ? 'null' : options.queryParameters}
   BODY     : ${_truncate(options.data)}
 $_tag ───────────────────────────────''');
@@ -65,11 +65,15 @@ $_tag ────────────────────────�
     return '${text.substring(0, _maxBodyLength)}... [truncated, ${text.length} chars total]';
   }
 
-  static Map<String, dynamic> _sanitizeHeaders(Map<String, dynamic> headers) {
+  @visibleForTesting
+  static Map<String, dynamic> sanitizeHeaders(Map<String, dynamic> headers) {
     final sanitized = Map<String, dynamic>.from(headers);
     final auth = sanitized['Authorization'];
     if (auth is String && auth.startsWith('Bearer ') && auth.length > 20) {
       sanitized['Authorization'] = 'Bearer ***';
+    }
+    if (sanitized.containsKey('X-Device-Token')) {
+      sanitized['X-Device-Token'] = '***';
     }
     return sanitized;
   }
