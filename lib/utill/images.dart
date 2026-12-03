@@ -181,9 +181,9 @@ class Images {
   // plus the popup's own back chevron and checkbox tick.
   static const String allergenEggSvg = 'assets/svg/allergen_egg.svg';
   static const String allergenGlutenSvg = 'assets/svg/allergen_gluten.svg';
-  static const String allergenDairySvg = 'assets/svg/allergen_dairy.svg';
+  static const String allergenMilkSvg = 'assets/svg/allergen_milk.svg';
   static const String allergenNutsSvg = 'assets/svg/allergen_nuts.svg';
-  static const String allergenSoySvg = 'assets/svg/allergen_soy.svg';
+  static const String allergenSoybeansSvg = 'assets/svg/allergen_soybeans.svg';
   static const String allergenCheckSvg = 'assets/svg/allergen_check.svg';
   static const String allergenBackSvg = 'assets/svg/allergen_back.svg';
   static const String stepMilksSvg = 'assets/svg/step_milks.svg';

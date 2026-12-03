@@ -68,11 +68,11 @@ void main() {
       // Applied out of enum order on purpose: the summary must not echo the
       // order the customer happened to tick them in.
       KioskAllergenPreferences.instance.applySelection(
-        <KioskAllergen>{KioskAllergen.nuts, KioskAllergen.dairy},
+        <KioskAllergen>{KioskAllergen.nuts, KioskAllergen.milk},
       );
       await pumpRow(tester, const Size(1080, 1920));
 
-      expect(find.text('Hiding: Dairy, Nuts'), findsOneWidget);
+      expect(find.text('Hiding: Milk, Nuts'), findsOneWidget);
       expect(find.byIcon(Icons.no_food_outlined), findsNothing);
     });
 
@@ -140,15 +140,15 @@ void main() {
       await tester.tap(find.text('Anything to avoid?'));
       await settleKiosk(tester);
 
-      await tester.tap(find.text('Dairy'));
+      await tester.tap(find.text('Milk'));
       await settleKiosk(tester);
       await tester.tap(find.text('APPLY FILTERS'));
       await settleKiosk(tester);
 
       expect(KioskAllergenPreferences.instance.avoided,
-          <KioskAllergen>{KioskAllergen.dairy});
+          <KioskAllergen>{KioskAllergen.milk});
       // …and the row it returns to now says so.
-      expect(find.text('Hiding: Dairy'), findsOneWidget);
+      expect(find.text('Hiding: Milk'), findsOneWidget);
     });
   });
 }

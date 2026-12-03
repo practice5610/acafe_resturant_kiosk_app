@@ -55,7 +55,7 @@ void main() {
 
     testWidgets('it shows even when the customer filtered a DIFFERENT allergen',
         (tester) async {
-      KioskAllergenPreferences.instance.applySelection({KioskAllergen.soy});
+      KioskAllergenPreferences.instance.applySelection({KioskAllergen.soybeans});
 
       await pumpKioskScreen(
         tester,
@@ -76,7 +76,7 @@ void main() {
         const Size(1080, 1920),
         const KioskAllergenNotice(
           s: 0.42,
-          allergens: {KioskAllergen.nuts, KioskAllergen.dairy},
+          allergens: {KioskAllergen.nuts, KioskAllergen.milk},
         ),
       );
       await settleKiosk(tester);
@@ -86,7 +86,7 @@ void main() {
 
       expect(find.text('CONTAINS ALLERGENS'), findsOneWidget);
       expect(find.text('Nuts'), findsOneWidget);
-      expect(find.text('Dairy'), findsOneWidget);
+      expect(find.text('Milk'), findsOneWidget);
       expect(find.text('GOT IT'), findsOneWidget);
     });
 

@@ -140,7 +140,7 @@ void main() {
       expect(find.byWidgetPredicate((w) =>
           w is Container &&
           w.decoration is BoxDecoration &&
-          (w.decoration as BoxDecoration).color == const Color(0xFF8B5E3C)), findsNothing);
+          (w.decoration as BoxDecoration).color == const Color(0xFF774636)), findsNothing);
     });
 
     testWidgets('one allergen renders one dairy circle', (tester) async {
@@ -153,7 +153,7 @@ void main() {
       expect(find.byWidgetPredicate((w) =>
           w is Container &&
           w.decoration is BoxDecoration &&
-          (w.decoration as BoxDecoration).color == const Color(0xFF8B5E3C)), findsOneWidget);
+          (w.decoration as BoxDecoration).color == const Color(0xFF774636)), findsOneWidget);
     });
 
     testWidgets('two allergens render two circles (dairy + soy)', (tester) async {
@@ -167,11 +167,11 @@ void main() {
       expect(find.byWidgetPredicate((w) =>
           w is Container &&
           w.decoration is BoxDecoration &&
-          (w.decoration as BoxDecoration).color == const Color(0xFF8B5E3C)), findsOneWidget);
+          (w.decoration as BoxDecoration).color == const Color(0xFF774636)), findsOneWidget);
       expect(find.byWidgetPredicate((w) =>
           w is Container &&
           w.decoration is BoxDecoration &&
-          (w.decoration as BoxDecoration).color == const Color(0xFF529B58)), findsOneWidget);
+          (w.decoration as BoxDecoration).color == const Color(0xFF469653)), findsOneWidget);
     });
   });
 

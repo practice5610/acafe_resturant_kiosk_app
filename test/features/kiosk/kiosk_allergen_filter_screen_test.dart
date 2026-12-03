@@ -113,9 +113,9 @@ void main() {
     testWidgets('tapping a row twice deselects it', (tester) async {
       await pumpPopup(tester, const Size(1080, 1920));
 
-      await tester.tap(find.text('Soy'));
+      await tester.tap(find.text('Soybeans'));
       await tester.pump();
-      await tester.tap(find.text('Soy'));
+      await tester.tap(find.text('Soybeans'));
       await tester.pump();
       await tester.tap(find.text('APPLY FILTERS'));
       await settleKiosk(tester);
@@ -150,13 +150,13 @@ void main() {
     });
 
     testWidgets('opens showing the selection already in force', (tester) async {
-      KioskAllergenPreferences.instance.applySelection({KioskAllergen.dairy});
+      KioskAllergenPreferences.instance.applySelection({KioskAllergen.milk});
 
       await pumpKioskScreen(
         tester,
         const Size(1080, 1920),
         const KioskAllergenFilterScreen(
-          initialSelection: {KioskAllergen.dairy},
+          initialSelection: {KioskAllergen.milk},
         ),
       );
       await settleKiosk(tester);
@@ -165,7 +165,7 @@ void main() {
       await tester.tap(find.text('APPLY FILTERS'));
       await settleKiosk(tester);
 
-      expect(KioskAllergenPreferences.instance.avoided, {KioskAllergen.dairy});
+      expect(KioskAllergenPreferences.instance.avoided, {KioskAllergen.milk});
     });
   });
 
@@ -180,9 +180,9 @@ void main() {
         'allergen_change_filters',
         'allergen_egg',
         'allergen_gluten',
-        'allergen_dairy',
+        'allergen_milk',
         'allergen_nuts',
-        'allergen_soy',
+        'allergen_soybeans',
       ];
 
       for (final String lang in ['en', 'de', 'fr', 'nl']) {

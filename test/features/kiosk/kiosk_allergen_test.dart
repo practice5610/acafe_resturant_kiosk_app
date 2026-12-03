@@ -29,9 +29,9 @@ void main() {
     test('resolves the canonical names', () {
       expect(kioskAllergenForTag('Egg'), KioskAllergen.egg);
       expect(kioskAllergenForTag('Gluten'), KioskAllergen.gluten);
-      expect(kioskAllergenForTag('Dairy'), KioskAllergen.dairy);
+      expect(kioskAllergenForTag('Dairy'), KioskAllergen.milk);
       expect(kioskAllergenForTag('Nuts'), KioskAllergen.nuts);
-      expect(kioskAllergenForTag('Soy'), KioskAllergen.soy);
+      expect(kioskAllergenForTag('Soy'), KioskAllergen.soybeans);
     });
 
     test('resolves the spellings a back office actually types', () {
@@ -39,12 +39,12 @@ void main() {
       // filter, not silently do nothing.
       expect(kioskAllergenForTag('eggs'), KioskAllergen.egg);
       expect(kioskAllergenForTag('WHEAT'), KioskAllergen.gluten);
-      expect(kioskAllergenForTag('  Milk  '), KioskAllergen.dairy);
-      expect(kioskAllergenForTag('Lactose'), KioskAllergen.dairy);
+      expect(kioskAllergenForTag('  Milk  '), KioskAllergen.milk);
+      expect(kioskAllergenForTag('Lactose'), KioskAllergen.milk);
       expect(kioskAllergenForTag('Peanuts'), KioskAllergen.nuts);
       expect(kioskAllergenForTag('TREE-NUTS'), KioskAllergen.nuts);
       expect(kioskAllergenForTag('tree_nuts'), KioskAllergen.nuts);
-      expect(kioskAllergenForTag('Soya'), KioskAllergen.soy);
+      expect(kioskAllergenForTag('Soya'), KioskAllergen.soybeans);
     });
 
     test('leaves ordinary merchandising tags alone', () {
@@ -63,7 +63,7 @@ void main() {
       ]);
 
       expect(kioskProductAllergens(product),
-          {KioskAllergen.nuts, KioskAllergen.dairy});
+          {KioskAllergen.nuts, KioskAllergen.milk});
     });
 
     test('a merchandising pill never counts as an allergen', () {
@@ -114,7 +114,7 @@ void main() {
     test('drops a product matching any one of several avoided allergens', () {
       final result = filterKioskProductsByAllergens(
         products: [brownie, latte, espresso],
-        avoided: {KioskAllergen.nuts, KioskAllergen.dairy},
+        avoided: {KioskAllergen.nuts, KioskAllergen.milk},
       );
 
       expect(result.map((p) => p.name), ['Espresso']);
@@ -184,7 +184,7 @@ void main() {
       final prefs = KioskAllergenPreferences.instance;
       prefs.applySelection({KioskAllergen.nuts});
 
-      expect(() => prefs.avoided.add(KioskAllergen.soy), throwsUnsupportedError);
+      expect(() => prefs.avoided.add(KioskAllergen.soybeans), throwsUnsupportedError);
     });
 
     test('reset clears the answer for the next customer', () {
@@ -192,7 +192,7 @@ void main() {
       // customer who declared nothing silently getting the last customer's
       // filter, and never seeing the products that were removed.
       final prefs = KioskAllergenPreferences.instance;
-      prefs.applySelection({KioskAllergen.nuts, KioskAllergen.soy});
+      prefs.applySelection({KioskAllergen.nuts, KioskAllergen.soybeans});
 
       prefs.reset();
 

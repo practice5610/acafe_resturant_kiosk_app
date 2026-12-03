@@ -31,43 +31,43 @@ import 'package:acafe_customer/utill/images.dart';
 enum KioskAllergen {
   egg(
     label: 'Egg',
-    swatch: Color(0xFFE28F3D),
+    swatch: Color(0xFFE8994A),
     icon: Images.allergenEggSvg,
     aliases: <String>['egg', 'eggs'],
   ),
   gluten(
     label: 'Gluten',
-    swatch: Color(0xFFD36140),
+    swatch: Color(0xFFE07B4F),
     icon: Images.allergenGlutenSvg,
     aliases: <String>['gluten', 'wheat'],
   ),
-  dairy(
-    label: 'Dairy',
-    swatch: Color(0xFF8B5E3C),
-    icon: Images.allergenDairySvg,
+  milk(
+    label: 'Milk',
+    swatch: Color(0xFF774636),
+    icon: Images.allergenMilkSvg,
     aliases: <String>['dairy', 'milk', 'lactose'],
   ),
   nuts(
     label: 'Nuts',
-    swatch: Color(0xFFC24F54),
+    swatch: Color(0xFFC25757),
     icon: Images.allergenNutsSvg,
     aliases: <String>['nuts', 'nut', 'peanut', 'peanuts', 'tree nuts'],
   ),
-  soy(
-    label: 'Soy',
-    swatch: Color(0xFF529B58),
-    icon: Images.allergenSoySvg,
+  soybeans(
+    label: 'Soybeans',
+    swatch: Color(0xFF469653),
+    icon: Images.allergenSoybeansSvg,
     aliases: <String>['soy', 'soya', 'soybean', 'soybeans'],
   );
 
   /// English fallback shown when the translation key is missing.
   final String label;
 
-  /// Circle behind the icon. Straight from Figma — these are the only place
-  /// these five colours appear, so they live here rather than in [BrandColors].
+  /// Circle behind the icon. The icon SVGs paint their inner detail lines in
+  /// this same colour, so change both together (and never tint the icon).
   final Color swatch;
 
-  /// White line icon asset exported from the Figma component.
+  /// White icon asset, matching the admin portal's artwork.
   final String icon;
 
   /// Tag spellings that resolve to this allergen. The back office is a free

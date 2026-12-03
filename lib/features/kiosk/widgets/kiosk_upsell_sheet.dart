@@ -404,7 +404,6 @@ class _SuggestionCard extends StatelessWidget {
                     allergens[i].icon,
                     width: icon * 0.57,
                     height: icon * 0.57,
-                    color: Colors.white,
                   ),
                 ),
               ),
