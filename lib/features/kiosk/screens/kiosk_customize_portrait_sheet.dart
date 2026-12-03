@@ -379,9 +379,7 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                 image: imageOf(addon),
                 label: addon.name ?? '',
                 price: _sheetPrice(context, addon.effectivePrice),
-                // Options carry no allergen data in the payload yet; the
-                // row renders as soon as they do.
-                allergens: const {},
+                allergens: _optionAllergens(context, addon.allergens),
                 selected: selected,
                 quantity: counter ? qty : null,
                 onIncrement: () => pp.setAddOnQuantity(true, index),
@@ -455,13 +453,20 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
               image: showImages ? variationImage(value) : '',
               label: label,
               price: _sheetPrice(context, value.optionPrice ?? 0),
-              allergens: const {},
+              allergens: _optionAllergens(context, value.allergens),
               selected: selected,
               onTap: onTap,
             );
           }),
     ];
   }
+
+  /// Discs for one option tile, behind the same branch toggle as the header's.
+  Set<KioskAllergen> _optionAllergens(
+          BuildContext context, List<ProductTag> tags) =>
+      Provider.of<KioskAuthProvider>(context, listen: false).allergenTagEnabled
+          ? kioskTagAllergens(tags)
+          : const {};
 
   String _sheetPrice(BuildContext context, double delta) => delta > 0
       ? '+ ${PriceConverterHelper.convertPrice(delta)}'
@@ -592,10 +597,15 @@ class _SheetProductHeader extends StatelessWidget {
     final splash = Provider.of<SplashProvider>(context, listen: false);
     final KioskAuthProvider auth = context.watch<KioskAuthProvider>();
     final String description = kioskProductDescription(product);
+    // The product's own allergens plus those of everything currently picked,
+    // so the discs beside the name describe the drink as it will be made.
+    final ProductProvider picks = context.watch<ProductProvider>();
+    final Set<KioskAllergen> contained = {
+      ...kioskProductAllergens(product),
+      ..._selectedOptionAllergens(product, picks),
+    };
     final List<KioskAllergen> allergens = auth.allergenTagEnabled
-        ? KioskAllergen.values
-            .where(kioskProductAllergens(product).contains)
-            .toList()
+        ? KioskAllergen.values.where(contained.contains).toList()
         : const [];
     final double price = product.price ?? 0;
 
@@ -674,6 +684,31 @@ class _SheetProductHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+Set<KioskAllergen> _selectedOptionAllergens(
+    Product product, ProductProvider picks) {
+  final List<ProductTag> tags = [];
+  final List<Variation> variations =
+      ProductHelper.effectiveVariations(product) ?? const [];
+  for (int g = 0;
+      g < variations.length && g < picks.selectedVariations.length;
+      g++) {
+    final List<VariationValue> values =
+        variations[g].variationValues ?? const [];
+    for (int i = 0;
+        i < values.length && i < picks.selectedVariations[g].length;
+        i++) {
+      if (picks.selectedVariations[g][i] == true) {
+        tags.addAll(values[i].allergens);
+      }
+    }
+  }
+  final List<AddOns> addOns = product.addOns ?? const [];
+  for (int i = 0; i < addOns.length && i < picks.addOnActiveList.length; i++) {
+    if (picks.addOnActiveList[i]) tags.addAll(addOns[i].allergens);
+  }
+  return kioskTagAllergens(tags);
 }
 
 /// Flat allergen discs (no shadow), as Figma draws them in the sheet.
@@ -998,6 +1033,26 @@ class _SheetOptionTile extends StatelessWidget {
     final List<KioskAllergen> discs =
         KioskAllergen.values.where(allergens.contains).toList();
     final bool counter = quantity != null;
+    // A name that wraps, over a tile carrying discs, needs the text block moved
+    // up to clear them. One-line tiles keep the Figma positions.
+    bool wraps(TextStyle style, double padH) {
+      if (discs.isEmpty) return false;
+      final TextPainter painter = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout(maxWidth: w - 2 * padH * u);
+      final bool result = painter.didExceedMaxLines;
+      painter.dispose();
+      return result;
+    }
+
+    final bool tightImage = imageGrid &&
+        wraps(KioskTextStyles.imageOptionLabel(u),
+            KioskSheetSpacing.imageTextPadH);
+    final bool tightText = !imageGrid &&
+        wraps(KioskTextStyles.optionLabel(u), KioskSheetSpacing.tilePadH);
     final double zoneW = (imageGrid
             ? KioskSheetSpacing.imageCounterZone
             : KioskSheetSpacing.tileCounterZone) *
@@ -1068,7 +1123,7 @@ class _SheetOptionTile extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
                   KioskSheetSpacing.imageTextPadH * u,
-                  KioskSheetSpacing.imageTextPadTop * u,
+                  tightImage ? 0 : KioskSheetSpacing.imageTextPadTop * u,
                   KioskSheetSpacing.imageTextPadH * u,
                   0,
                 ),
@@ -1106,7 +1161,11 @@ class _SheetOptionTile extends StatelessWidget {
                   KioskSheetSpacing.tilePadH * u,
                   0,
                   KioskSheetSpacing.tilePadH * u,
-                  KioskSheetSpacing.tilePadBottom * u,
+                  (tightText
+                          ? KioskSheetSpacing.tileHeight -
+                              KioskSheetSpacing.tileAllergenTop
+                          : KioskSheetSpacing.tilePadBottom) *
+                      u,
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
