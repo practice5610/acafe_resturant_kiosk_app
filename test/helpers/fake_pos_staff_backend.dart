@@ -53,7 +53,6 @@ class FakePosStaffBackend implements HttpClientAdapter {
   void deactivate(String memberId) => _find(memberId)?['active'] = false;
 
   static const List<Map<String, dynamic>> permissions = [
-    {'key': 'process_refunds', 'label': 'Process refunds', 'description': ''},
     {'key': 'apply_discounts', 'label': 'Apply discounts', 'description': ''},
     {'key': 'void_orders', 'label': 'Void orders', 'description': ''},
     {'key': 'access_reports', 'label': 'Access reports', 'description': ''},

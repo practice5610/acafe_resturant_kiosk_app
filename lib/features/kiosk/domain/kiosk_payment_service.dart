@@ -1,7 +1,11 @@
 import 'dart:async';
 
 /// Result of a terminal payment attempt.
-enum KioskPaymentStatus { paid, failed, canceled }
+///
+/// [unknown]: no final answer yet (the sale is still open on the terminal, or
+/// the polling window ran out). The card MAY still be charged, so the caller
+/// keeps checking and never starts another charge for it.
+enum KioskPaymentStatus { paid, failed, canceled, unknown }
 
 /// Why a payment did not complete, for a customer-safe message. Null when the
 /// implementation doesn't classify (the simulator).
@@ -13,6 +17,16 @@ enum KioskPaymentFailure {
   unreachable,
   readerError,
   approvedAfterCancel,
+  // payment/start refused the quote (expired, or not the quoted amount):
+  // nothing was charged; check the total again.
+  quoteExpired,
+  // payment/start: this quote already paid for a sale (one quote, one sale).
+  // Nothing was charged; ask for a new quote.
+  quoteUsed,
+  // payment/start: the quote's currency is not the branch's. Nothing charged.
+  currencyMismatch,
+  // No final answer within the polling window: keep checking, never re-charge.
+  stillChecking,
 }
 
 class KioskPaymentResult {
@@ -27,8 +41,22 @@ class KioskPaymentResult {
   final bool definitive;
 
   final KioskPaymentFailure? reason;
+
+  /// The order the SERVER placed for an approved sale (payment/status
+  /// `order_id`). When set, the caller shows that order and must not call
+  /// order/place or payment/record.
+  final int? orderId;
+
+  /// Our payment reference (payment/start), for staff and for checking again.
+  final String? reference;
+
   const KioskPaymentResult(this.status,
-      {this.paymentRef, this.message, this.definitive = false, this.reason});
+      {this.paymentRef,
+      this.message,
+      this.definitive = false,
+      this.reason,
+      this.orderId,
+      this.reference});
 }
 
 /// Abstraction over the physical card terminal (Mollie A35).

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:acafe_customer/helper/branch_currency.dart';
 import 'package:acafe_customer/localization/language_constrants.dart';
 import 'package:acafe_customer/main.dart';
 import 'package:acafe_customer/features/splash/providers/splash_provider.dart';
@@ -13,7 +14,8 @@ class PriceConverterHelper {
         ? null
         : Provider.of<SplashProvider>(ctx, listen: false).configModel;
     final int decimals = configModel?.decimalPointSettings ?? 2;
-    final String symbol = configModel?.currencySymbol ?? '€';
+    final String symbol =
+        BranchCurrency.symbol ?? configModel?.currencySymbol ?? '€';
     final String position = configModel?.currencySymbolPosition ?? 'left';
 
     double value = price ?? 0;
@@ -33,6 +35,18 @@ class PriceConverterHelper {
     return position == 'left'
         ? '$symbol$formatted'
         : '$formatted $symbol';
+  }
+
+  /// The symbol prices are shown with: the branch's charging currency when
+  /// the device session reported one, else the restaurant config's.
+  static String currencySymbol() {
+    final String? branch = BranchCurrency.symbol;
+    if (branch != null) return branch;
+    final BuildContext? ctx = Get.context;
+    final configModel = ctx == null
+        ? null
+        : Provider.of<SplashProvider>(ctx, listen: false).configModel;
+    return configModel?.currencySymbol ?? '€';
   }
 
   static double? convertWithDiscount(double? price, double? discount, String? discountType) {

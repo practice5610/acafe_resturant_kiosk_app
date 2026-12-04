@@ -1,5 +1,6 @@
 import 'package:acafe_customer/data/datasource/remote/dio/dio_client.dart';
 import 'package:acafe_customer/data/datasource/remote/dio/logging_interceptor.dart';
+import 'package:acafe_customer/features/kiosk/domain/payment_activity.dart';
 import 'package:acafe_customer/features/pos/domain/pos_route_policy.dart';
 import 'package:acafe_customer/features/pos/domain/pos_routes.dart';
 import 'package:acafe_customer/features/pos/domain/pos_staff_session.dart';
@@ -303,6 +304,26 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 260));
       await pumpEventQueue();
       expect(session.isSignedIn, isFalse, reason: 'untouched past the timeout, it locks');
+    });
+
+    test('g) never locks during a card payment; locks once it is over',
+        () async {
+      final session = await _session(idle: const Duration(milliseconds: 150));
+      await session.bootstrap();
+      await session.signIn('1234', memberId: 'sophie');
+      final Object payment = Object();
+      PaymentActivity.begin(payment);
+      addTearDown(PaymentActivity.debugReset);
+
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await pumpEventQueue();
+      expect(session.isSignedIn, isTrue,
+          reason: 'the operator must see how the payment ends');
+
+      PaymentActivity.end(payment);
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      await pumpEventQueue();
+      expect(session.isSignedIn, isFalse);
     });
 
     test('the default idle timeout is three hours', () {

@@ -7,6 +7,21 @@ import 'package:acafe_customer/utill/app_constants.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Headers for a guest order/place call from this device.
+///
+/// The order rides as a guest (`Bearer null`) so it never lands on a customer
+/// account. The device's own token goes separately in X-Device-Token: the
+/// backend only accepts a POS counter sale (order_type pos, employee/guest
+/// tab) from a till that proves itself this way. Kiosk orders send it too;
+/// it changes nothing for them.
+Map<String, dynamic> guestOrderHeaders(String? deviceToken) {
+  final headers = <String, dynamic>{'Authorization': 'Bearer null'};
+  if (deviceToken != null && deviceToken.isNotEmpty && deviceToken != 'null') {
+    headers['X-Device-Token'] = deviceToken;
+  }
+  return headers;
+}
+
 class OrderRepo {
   final DioClient? dioClient;
   final SharedPreferences? sharedPreferences;
@@ -96,7 +111,8 @@ class OrderRepo {
       // request so the order lands on the guest_id — mirrors the web app's
       // not-logged-in `Bearer null` guest requests.
       final Options? options = asGuest
-          ? Options(headers: {'Authorization': 'Bearer null'})
+          ? Options(headers: guestOrderHeaders(
+              sharedPreferences?.getString(AppConstants.token)))
           : null;
       final response = await dioClient!
           .post(AppConstants.placeOrderUri, data: data, options: options);

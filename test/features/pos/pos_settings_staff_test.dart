@@ -173,7 +173,7 @@ void main() {
     // The PERMISSIONS panel is intentionally hidden now (commented out in the
     // panel); its toggles must not render.
     expect(find.text('PERMISSIONS'), findsNothing);
-    expect(find.text('Process refunds'), findsNothing);
+    expect(find.text('Apply discounts'), findsNothing);
     // Branch shown read-only in the header, with the sign-in state.
     expect(find.text('Amsterdam'), findsOneWidget);
     expect(find.text('Staff sign-in off'), findsOneWidget);

@@ -181,6 +181,10 @@ class OrderProvider extends ChangeNotifier {
     return _responseModel;
   }
 
+  /// The backend error code of the last failed [placeOrder] (null after a
+  /// success), e.g. `card-order-failed`.
+  String? lastPlaceOrderErrorCode;
+
   Future<void> placeOrder(PlaceOrderBody placeOrderBody, Function callback, {bool isUpdate = true, bool asGuest = false}) async {
     _isLoading = true;
     if(isUpdate){
@@ -192,6 +196,7 @@ class OrderProvider extends ChangeNotifier {
     );
     _isLoading = false;
     if (apiResponse.response != null && apiResponse.response!.statusCode == 200) {
+      lastPlaceOrderErrorCode = null;
       String? message = apiResponse.response!.data['message'];
       String orderID = apiResponse.response!.data['order_id'].toString();
       callback(true, message, orderID);
@@ -199,7 +204,11 @@ class OrderProvider extends ChangeNotifier {
       _setLastOrderPaymentMethod(placeOrderBody.paymentMethod);
 
     } else {
-      callback(false, ApiCheckerHelper.getError(apiResponse).errors![0].message, '-1');
+      final error = ApiCheckerHelper.getError(apiResponse).errors![0];
+      // Read by the card checkout: `card-order-failed` means the card was
+      // charged but the server could not make the order.
+      lastPlaceOrderErrorCode = error.code;
+      callback(false, error.message, '-1');
     }
 
     notifyListeners();

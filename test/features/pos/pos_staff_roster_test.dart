@@ -119,8 +119,8 @@ void main() {
     test('permissions are keyed by stable key, never by label', () async {
       final provider = await _provider();
       final keys = provider.members.first.permissions.keys;
-      expect(keys, contains('process_refunds'));
-      expect(keys, isNot(contains('Process refunds')));
+      expect(keys, contains('apply_discounts'));
+      expect(keys, isNot(contains('Apply discounts')));
     });
   });
 
@@ -206,15 +206,15 @@ void main() {
       provider.select('sophie');
       backend.requests.clear();
 
-      provider.setPermission('process_refunds', true);
+      provider.setPermission('void_orders', true);
       await pumpEventQueue();
 
       final writes = backend.requests.where((r) => r.method != 'GET').toList();
       expect(writes.length, 1);
       expect(writes.single.method, 'PATCH');
       expect(writes.single.path, endsWith('/staff/members/sophie'));
-      expect(backend.member('sophie')!['permissions']['process_refunds'], isTrue);
-      expect(provider.selected!.permissions['process_refunds'], isTrue);
+      expect(backend.member('sophie')!['permissions']['void_orders'], isTrue);
+      expect(provider.selected!.permissions['void_orders'], isTrue);
     });
 
     test('a key the branch did not serve is ignored', () async {

@@ -45,6 +45,15 @@ class DioClient {
     if (getToken != null && getToken.isNotEmpty) {
       headers['Authorization'] = 'Bearer $getToken';
     }
+    // The device's own token, on every request. The no-login POS endpoints
+    // (order/place, standalone-payment, invoice, receipt/send) only accept a
+    // call from a device that proves itself with it, and the guest order/place
+    // swaps Authorization for `Bearer null`, so it has to ride separately.
+    // Never logged: LoggingInterceptor masks it.
+    final String? deviceToken = deviceTokenHeader(getToken);
+    if (deviceToken != null) {
+      headers['X-Device-Token'] = deviceToken;
+    }
 
     dio
       ?..options.baseUrl = baseUrl
@@ -59,6 +68,13 @@ class DioClient {
   }
 
 
+
+  /// The `X-Device-Token` value for [token], or null when there is no device
+  /// session (no token, or the literal "null" an old guest write left).
+  static String? deviceTokenHeader(String? token) {
+    final String t = (token ?? '').trim();
+    return t.isEmpty || t == 'null' ? null : t;
+  }
 
   Future<Response> get(String uri, {
     Map<String, dynamic>? queryParameters,

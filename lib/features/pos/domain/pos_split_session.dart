@@ -11,8 +11,7 @@ class PosSplitPayment {
   final double paidAmount;
   final String reference;
 
-  /// `order_partial_payments.id` — what `refund/create` takes as
-  /// `partial_payment_id`. Null until the backend includes it in its
+  /// `order_partial_payments.id`. Null until the backend includes it in its
   /// snapshot (backend-needs B3).
   final int? id;
 
@@ -27,9 +26,6 @@ class PosSplitPayment {
     this.id,
     this.status = 'succeeded',
   });
-
-  /// Can this payment be refunded from the payment screen?
-  bool get refundable => id != null && status == 'succeeded' && paidAmount > 0;
 
   factory PosSplitPayment.fromJson(Map<String, dynamic> json) =>
       PosSplitPayment(

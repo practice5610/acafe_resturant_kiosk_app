@@ -13,7 +13,7 @@ class PosSplitByItemGroup {
   final double paidAmount;
   final String reference;
 
-  /// `order_split_groups.id` — what `refund/create` takes as `split_group_id`.
+  /// `order_split_groups.id`.
   /// Null until the backend includes it in its snapshot (backend-needs B3).
   final int? id;
 
@@ -32,9 +32,6 @@ class PosSplitByItemGroup {
   });
 
   bool get isPaid => status == 'succeeded';
-
-  /// Can this group's payment be refunded from the payment screen?
-  bool get refundable => id != null && isPaid && paidAmount > 0;
 
   /// The backend's group snapshot (`SplitByItemController::snapshot`) carries
   /// `seq, amount, item_ids, paid_with, status, reference` — no `paid_amount`

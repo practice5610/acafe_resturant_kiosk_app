@@ -126,6 +126,14 @@ class RouterHelper {
   /// in the URL. Only called for a device with `magicPayEnabled`.
   static Future<KioskPlaceResult?> openKioskPayment(BuildContext context, {required double amount}) =>
       context.push<KioskPlaceResult>(kioskPaymentScreen, extra: amount);
+
+  /// Route `extra` that opens the payment screen only to finish a sale this
+  /// device started before a restart (never charges).
+  static const String kioskPaymentResumeExtra = 'resume';
+
+  /// Opens the payment screen to resume an open card sale (D3 / F5).
+  static Future<KioskPlaceResult?> openKioskPaymentResume(BuildContext context) =>
+      context.push<KioskPlaceResult>(kioskPaymentScreen, extra: kioskPaymentResumeExtra);
   static String getKioskSuccessRoute({RouteAction? action}) => _navigateRoute(kioskSuccessScreen, route: action);
   static String getKioskManagerDashboardRoute({RouteAction? action}) => _navigateRoute(kioskManagerDashboardScreen, route: action);
   static String getKioskManagerSalesOverviewRoute({RouteAction? action}) => _navigateRoute(kioskManagerSalesOverviewScreen, route: action);
@@ -297,7 +305,7 @@ class RouterHelper {
       GoRoute(path: kioskCheckoutScreen, pageBuilder: (context, state) => _kioskFlowPage(state, _routeHandler(context, path: _getPath(state), const KioskCheckoutNameScreen()))),
       GoRoute(path: kioskCheckoutEmailScreen, pageBuilder: (context, state) => _kioskStepPage(state, _routeHandler(context, path: _getPath(state), const KioskCheckoutEmailScreen()))),
       GoRoute(path: kioskConfirmScreen, pageBuilder: (context, state) => _kioskStepPage(state, _routeHandler(context, path: _getPath(state), const KioskConfirmScreen()))),
-      GoRoute(path: kioskPaymentScreen, pageBuilder: (context, state) => _kioskFlowPage(state, _routeHandler(context, path: _getPath(state), KioskPaymentScreen(amount: state.extra is double ? state.extra as double : null)))),
+      GoRoute(path: kioskPaymentScreen, pageBuilder: (context, state) => _kioskFlowPage(state, _routeHandler(context, path: _getPath(state), KioskPaymentScreen(amount: state.extra is double ? state.extra as double : null, resumeOnly: state.extra == kioskPaymentResumeExtra)))),
       // Kiosk success/QR screen is disabled — after an order the flow returns
       // straight to the menu (see kiosk_confirm_screen / kiosk_payment_screen).
       // Kept as a redirect so any lingering navigation to /success-kiosk is

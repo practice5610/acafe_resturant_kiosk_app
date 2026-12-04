@@ -23,8 +23,14 @@ class _FakeApi implements MagicPayApi {
 
   @override
   Future<MagicPayReply> start(
-      {required String amount, required String idempotencyKey}) async {
-    starts.add({'amount': amount, 'idempotency_key': idempotencyKey});
+      {required String amount,
+      required String idempotencyKey,
+      String? quoteId}) async {
+    starts.add({
+      'amount': amount,
+      'idempotency_key': idempotencyKey,
+      if (quoteId != null) 'quote_id': quoteId,
+    });
     return startReply;
   }
 
@@ -38,6 +44,14 @@ class _FakeApi implements MagicPayApi {
     return statusReplies.isEmpty
         ? const MagicPayReply(200, {'status': 'pending'})
         : statusReplies.removeAt(0);
+  }
+
+  MagicPayReply currentReply = const MagicPayReply(200, {'payment': null});
+  int currentCalls = 0;
+  @override
+  Future<MagicPayReply> current() async {
+    currentCalls++;
+    return currentReply;
   }
 
   @override
@@ -109,6 +123,78 @@ void main() {
       expect(waits, everyElement(const Duration(seconds: 2)));
     });
 
+    test('payQuoted sends the quote id with the amount', () async {
+      api.statusReplies.add(const MagicPayReply(
+          200, {'status': 'approved', 'transaction_id': '987'}));
+
+      final r = await service.payQuoted(
+          amount: 13.5, idempotencyKey: 'k-q', quoteId: 'q-1');
+
+      expect(r.status, KioskPaymentStatus.paid);
+      expect(api.starts.single,
+          {'amount': '13.50', 'idempotency_key': 'k-q', 'quote_id': 'q-1'});
+    });
+
+    test('a refused quote is a definite no-charge, by code', () async {
+      const Map<String, KioskPaymentFailure> codes = {
+        'quote-expired': KioskPaymentFailure.quoteExpired,
+        'amount-not-quoted': KioskPaymentFailure.quoteExpired,
+        'quote-used': KioskPaymentFailure.quoteUsed,
+        'currency-mismatch': KioskPaymentFailure.currencyMismatch,
+      };
+      for (final MapEntry<String, KioskPaymentFailure> e in codes.entries) {
+        api.startReply = MagicPayReply(409, {
+          'errors': [
+            {'code': e.key, 'message': 'x'}
+          ]
+        });
+        final r = await service.payQuoted(
+            amount: 5, idempotencyKey: 'k', quoteId: 'q-old');
+        expect(r.status, KioskPaymentStatus.failed);
+        expect(r.reason, e.value, reason: e.key);
+        expect(r.definitive, isTrue, reason: e.key);
+      }
+      expect(api.statusCalls, isEmpty);
+    });
+
+    test('magicpay-busy (a second start for the same checkout) is NOT '
+        'definitive: a retry reuses the key', () async {
+      api.startReply = const MagicPayReply(409, {
+        'errors': [
+          {'code': 'magicpay-busy', 'message': 'in progress'}
+        ]
+      });
+      final r = await service.payQuoted(
+          amount: 5, idempotencyKey: 'k', quoteId: 'q');
+      expect(r.reason, KioskPaymentFailure.readerBusy);
+      expect(r.definitive, isFalse);
+    });
+
+    test('approved with the server-placed order_id carries it', () async {
+      api.statusReplies.add(const MagicPayReply(200, {
+        'status': 'approved',
+        'transaction_id': '987',
+        'order_id': 100060,
+        'currency': 'USD',
+      }));
+      final r = await service.payQuoted(
+          amount: 5, idempotencyKey: 'k', quoteId: 'q');
+      expect(r.status, KioskPaymentStatus.paid);
+      expect(r.orderId, 100060);
+      expect(r.paymentRef, '987');
+      expect(r.reference, 'ref-1');
+    });
+
+    test('approved with an order id but no transaction id is still paid',
+        () async {
+      api.statusReplies.add(const MagicPayReply(
+          200, {'status': 'approved', 'order_id': '7'}));
+      final r = await service.payQuoted(
+          amount: 5, idempotencyKey: 'k', quoteId: 'q');
+      expect(r.status, KioskPaymentStatus.paid);
+      expect(r.orderId, 7);
+    });
+
     test('declined → failed with the gateway message, no paymentRef', () async {
       api.statusReplies.add(const MagicPayReply(
           200, {'status': 'declined', 'message': 'Do not honor'}));
@@ -139,25 +225,32 @@ void main() {
       expect(r.paymentRef, '55');
     });
 
-    test('hard timeout: 5 min of 2 s polls, terminal cancel, 30 s grace, '
-        'then failed + NOT definitive (retry must reuse the key)', () async {
+    test('polling stops after ~2.5 min: unknown + stillChecking, NOT '
+        'definitive, no auto-cancel, reference kept for checking', () async {
       final r = await service.pay(amount: 4, idempotencyKey: 'k-5');
 
-      expect(r.status, KioskPaymentStatus.failed);
-      expect(r.reason, KioskPaymentFailure.timedOut);
+      expect(r.status, KioskPaymentStatus.unknown);
+      expect(r.reason, KioskPaymentFailure.stillChecking);
       expect(r.definitive, isFalse);
-      expect(api.statusCalls.length, 150 + 15); // 300 s + 30 s grace, / 2 s
-      expect(api.cancels, ['ref-1']);
+      expect(r.reference, 'ref-1');
+      expect(api.statusCalls.length, 75); // 150 s / 2 s
+      expect(api.cancels, isEmpty);
     });
 
-    test('timeout, then the gateway confirms the cancel → canceled, '
-        'definitive', () async {
-      api.statusReplies.addAll(List.filled(150, const MagicPayReply(
-          200, {'status': 'pending'})));
-      api.statusReplies.add(const MagicPayReply(200, {'status': 'canceled'}));
-      final r = await service.pay(amount: 4, idempotencyKey: 'k-5b');
-      expect(r.reason, KioskPaymentFailure.timedOut);
-      expect(r.definitive, isTrue);
+    test('check(): one status call; pending stays unknown, a failed call is '
+        'not an outcome', () async {
+      api.statusReplies.addAll(const [
+        MagicPayReply(200, {'status': 'pending'}),
+        MagicPayReply(null, {}),
+        MagicPayReply(200, {'status': 'approved', 'order_id': 41}),
+      ]);
+      expect((await service.check('ref-9')).status, KioskPaymentStatus.unknown);
+      expect((await service.check('ref-9')).status, KioskPaymentStatus.unknown);
+      final r = await service.check('ref-9');
+      expect(r.status, KioskPaymentStatus.paid);
+      expect(r.orderId, 41);
+      expect(api.statusCalls, ['ref-9', 'ref-9', 'ref-9']);
+      expect(api.starts, isEmpty);
     });
 
     test('definitive vs ambiguous outcomes', () async {
@@ -185,17 +278,19 @@ void main() {
           .definitive, isFalse); // approved without a transaction id
     });
 
-    test('customer cancel: polls only the grace window, then stops', () async {
+    test('customer cancel: polls only the grace window, then reports '
+        'unknown (never "not charged")', () async {
       api.onStatus = (n) {
         if (n == 3) service.cancel();
       };
       final r = await service.pay(amount: 4, idempotencyKey: 'k-c');
       expect(api.cancels, ['ref-1']);
       expect(api.statusCalls.length, 3 + 15); // 30 s grace / 2 s
-      expect(r.status, isNot(KioskPaymentStatus.paid));
+      expect(r.status, KioskPaymentStatus.unknown);
     });
 
-    test('approved after cancel is never reported as paid', () async {
+    test('approved after cancel with no order is never reported as paid',
+        () async {
       api.onStatus = (n) {
         if (n == 2) {
           service.cancel();
@@ -208,6 +303,23 @@ void main() {
       expect(r.reason, KioskPaymentFailure.approvedAfterCancel);
       expect(r.paymentRef, '77');
       expect(r.definitive, isFalse);
+    });
+
+    test('approved after cancel WITH the server-placed order: show the order',
+        () async {
+      api.onStatus = (n) {
+        if (n == 2) {
+          service.cancel();
+          api.statusReplies.add(const MagicPayReply(200, {
+            'status': 'approved',
+            'transaction_id': '77',
+            'order_id': 100061,
+          }));
+        }
+      };
+      final r = await service.pay(amount: 4, idempotencyKey: 'k-ac2');
+      expect(r.status, KioskPaymentStatus.paid);
+      expect(r.orderId, 100061);
     });
 
     test('reconcile sends kind, transaction, 2-decimal amount, order', () async {
@@ -261,6 +373,71 @@ void main() {
       expect(
           await service.record(orderId: 1, transactionId: 'x', amount: 1),
           isFalse);
+    });
+  });
+
+  group('open sale survives a restart (D3 / F5)', () {
+    late _FakeApi api;
+    late SharedPreferences prefs;
+    late MagicPayKioskPaymentService service;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      prefs = await SharedPreferences.getInstance();
+      api = _FakeApi();
+      service = MagicPayKioskPaymentService(
+          api: api, prefs: prefs, delay: (_) async {});
+    });
+
+    test('the reference is stored at start and kept while unknown', () async {
+      final r = await service.payQuoted(
+          amount: 1, idempotencyKey: 'k', quoteId: 'q');
+      expect(r.status, KioskPaymentStatus.unknown);
+      expect(service.openReference, 'ref-1');
+    });
+
+    test('a final answer forgets it', () async {
+      api.statusReplies.add(const MagicPayReply(200, {'status': 'declined'}));
+      await service.payQuoted(amount: 1, idempotencyKey: 'k', quoteId: 'q');
+      expect(service.openReference, isNull);
+    });
+
+    test('resume() polls the old sale and never starts a new one', () async {
+      api.statusReplies.add(const MagicPayReply(
+          200, {'status': 'approved', 'order_id': 12, 'transaction_id': 't'}));
+      final r = await service.resume('ref-old');
+      expect(api.starts, isEmpty);
+      expect(api.statusCalls, ['ref-old']);
+      expect(r.orderId, 12);
+      expect(service.openReference, isNull);
+    });
+
+    test('current() parses payment/current; null payment; unreachable',
+        () async {
+      api.currentReply = const MagicPayReply(200, {
+        'payment': {
+          'reference': 'ref-7',
+          'status': 'pending',
+          'amount': 12.5,
+          'currency': 'USD',
+          'transaction_id': null,
+          'order_id': null,
+          'message': null,
+          'created_at': '2026-12-04T10:00:00Z',
+        }
+      });
+      final c = await service.current();
+      expect(c.reached, isTrue);
+      expect(c.payment!.reference, 'ref-7');
+      expect(c.payment!.isOpen, isTrue);
+      expect(c.payment!.amount, 12.5);
+      expect(c.payment!.orderId, isNull);
+
+      api.currentReply = const MagicPayReply(200, {'payment': null});
+      expect((await service.current()).payment, isNull);
+
+      api.currentReply = const MagicPayReply(null, {});
+      expect((await service.current()).reached, isFalse);
     });
   });
 
