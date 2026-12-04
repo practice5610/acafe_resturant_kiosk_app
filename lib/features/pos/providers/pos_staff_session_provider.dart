@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:acafe_customer/features/kiosk/domain/payment_activity.dart';
 import 'package:acafe_customer/data/datasource/remote/dio/dio_client.dart';
 import 'package:acafe_customer/features/pos/domain/pos_staff_session.dart';
 import 'package:acafe_customer/features/pos/domain/pos_staff_session_repo.dart';
@@ -231,6 +232,12 @@ class PosStaffSessionProvider extends ChangeNotifier {
     _idleTimer?.cancel();
     if (!loginRequired || _session == null) return;
     _idleTimer = Timer(idleTimeout, () {
+      // Never lock the till in the middle of a card payment (I3): the
+      // operator must see how it ends. Wait it out, then start over.
+      if (PaymentActivity.inProgress) {
+        _armIdleTimer();
+        return;
+      }
       unawaited(lock());
     });
   }
