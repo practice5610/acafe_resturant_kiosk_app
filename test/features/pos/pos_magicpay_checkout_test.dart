@@ -249,6 +249,32 @@ void main() {
     expect(find.textContaining('{'), findsNothing);
   });
 
+  testWidgets('i) card-order-failed but the server has made the order by now: '
+      'the sale completes, no error', (tester) async {
+    await pumpMagicPayTill(tester);
+    api.statusReplies.addAll(const [
+      MagicPayReply(200, {'status': 'approved', 'transaction_id': 'tx-1'}),
+      MagicPayReply(200,
+          {'status': 'approved', 'transaction_id': 'tx-1', 'order_id': 100126}),
+    ]);
+    debugPosPlaceOrder = (context,
+        {required amount,
+        paymentRef,
+        bringChangeAmount,
+        tipAmountOverride,
+        splitPayment = false,
+        paymentMethod = 'cash_on_delivery'}) async {
+      placedRefs.add(paymentRef);
+      return const KioskPlaceResult(
+          success: false, message: 'x', code: 'card-order-failed');
+    };
+    await confirmBarNoSettle(tester);
+    await settle(tester);
+    expect(api.starts, hasLength(1));
+    expect(find.textContaining('Do not charge again'), findsNothing);
+    expect(find.text('ROUTE /pos-home'), findsOneWidget);
+  });
+
   testWidgets('i) card-order-failed after an approval: "do not charge '
       'again", never a re-charge', (tester) async {
     await pumpMagicPayTill(tester);

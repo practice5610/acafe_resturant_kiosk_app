@@ -150,6 +150,8 @@ Future<PosCheckoutResult> posConfirmPayment(
   KioskSession.instance.customerName = sale.customerName.text.trim();
 
   String? paymentRef;
+  // MagicPay: the approved sale's reference, to ask for the server's order.
+  String? saleReference;
   // An employee tab collects nothing, so there is no terminal round-trip and
   // no tender: fall straight through to the order post below.
   if (!employeeTab && method == PosPaymentMethod.card) {
@@ -182,6 +184,7 @@ Future<PosCheckoutResult> posConfirmPayment(
         // Approved, but the server reported no order: post it (order/place
         // with the transaction id returns the order the server placed).
         paymentRef = mpSale.paymentRef;
+        saleReference = mpSale.reference;
         amount = mpSale.amount;
       } finally {
         PaymentActivity.end(owner);
@@ -228,6 +231,13 @@ Future<PosCheckoutResult> posConfirmPayment(
 
   if (!placed.success) {
     if (paymentRef != null && placed.cardOrderFailed) {
+      // The server's own order and this order/place can cross: ask whether
+      // the order exists now before showing an error.
+      final int? made = await _orderMadeByServer(saleReference);
+      if (made != null) {
+        await sl<MagicPayKioskPaymentService>().forgetOpenReference();
+        return PosCheckoutResult(PosCheckoutStatus.placed, orderId: '$made');
+      }
       return const PosCheckoutResult(PosCheckoutStatus.orderFailed,
           message: 'The card was charged but the order could not be made. '
               'Check MagicPay and ask a manager. Do not charge again.');
@@ -271,10 +281,13 @@ class _MagicPaySale {
   final PosCheckoutResult? result;
   final String? paymentRef;
   final double amount;
+  final String? reference;
   const _MagicPaySale.done(PosCheckoutResult this.result)
       : paymentRef = null,
-        amount = 0;
-  const _MagicPaySale.approved(this.paymentRef, this.amount) : result = null;
+        amount = 0,
+        reference = null;
+  const _MagicPaySale.approved(this.paymentRef, this.amount, {this.reference})
+      : result = null;
 }
 
 /// Seconds between status checks once polling has run out (F8).
@@ -411,6 +424,21 @@ Future<_Quoted> _posQuote(BuildContext context,
   return _Quoted(quote, null);
 }
 
+/// The order the server made for the open approved sale, asked up to three
+/// times about 2 s apart; null when it has none (or no sale is open).
+Future<int?> _orderMadeByServer(String? saleReference) async {
+  if (!posUsesMagicPay()) return null;
+  final MagicPayKioskPaymentService mp = sl<MagicPayKioskPaymentService>();
+  final String? reference = saleReference ?? mp.openReference;
+  if (reference == null) return null;
+  for (int i = 0; i < 3; i++) {
+    final KioskPaymentResult r = await mp.check(reference);
+    if (r.orderId != null) return r.orderId;
+    if (i < 2) await mp.delay(const Duration(seconds: 2));
+  }
+  return null;
+}
+
 Future<_MagicPaySale> _outcome(KioskPaymentResult payment, double amount) async {
   final String? ref = payment.reference;
   final String refText = ref == null ? '' : ' Ref $ref';
@@ -431,7 +459,8 @@ Future<_MagicPaySale> _outcome(KioskPaymentResult payment, double amount) async 
         return _MagicPaySale.done(
             PosCheckoutResult(PosCheckoutStatus.placed, orderId: '$orderId'));
       }
-      return _MagicPaySale.approved(payment.paymentRef, amount);
+      return _MagicPaySale.approved(payment.paymentRef, amount,
+          reference: payment.reference);
     case KioskPaymentStatus.unknown:
       return _MagicPaySale.done(PosCheckoutResult(
           PosCheckoutStatus.needsAttention,

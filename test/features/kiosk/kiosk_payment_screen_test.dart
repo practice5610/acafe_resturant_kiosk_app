@@ -190,6 +190,26 @@ void main() {
       expect((popped as KioskPlaceResult).orderId, '777');
     });
 
+    testWidgets('card-order-failed but the server has made the order by now: '
+        'success with the order number, no error', (tester) async {
+      api.statusReplies.addAll(const [
+        MagicPayReply(200, {'status': 'approved', 'transaction_id': 'tx-1'}),
+        MagicPayReply(200, {
+          'status': 'approved',
+          'transaction_id': 'tx-1',
+          'order_id': 100126
+        }),
+      ]);
+      debugKioskPlaceOrder = (amount, ref) async => const KioskPlaceResult(
+          success: false, message: 'x', code: 'card-order-failed');
+      await open(tester);
+      await settle(tester);
+
+      expect((popped as KioskPlaceResult).orderId, '100126');
+      expect(find.textContaining('could not be made'), findsNothing);
+      expect(api.records, isEmpty);
+    });
+
     testWidgets('card-order-failed: plain "ask staff" text with the '
         'reference, no Retry', (tester) async {
       api.statusReplies.add(const MagicPayReply(

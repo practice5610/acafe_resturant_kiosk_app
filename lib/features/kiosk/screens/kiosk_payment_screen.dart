@@ -142,6 +142,10 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
   /// The gateway transaction id of an approved sale.
   String? _paymentRef;
 
+  /// The approved sale's reference (payment/status), to ask the server again
+  /// whether it has made the order.
+  String? _saleReference;
+
   /// Our payment reference (payment/start), shown to staff.
   String? _reference;
   bool _failedAtSubmit = false;
@@ -344,6 +348,7 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
       case KioskPaymentStatus.paid:
         _stopVerifying();
         _paymentRef = result.paymentRef;
+        _saleReference = result.reference;
         final int? orderId = result.orderId;
         if (orderId != null) {
           // The server placed the order itself: show it. No order/place, no
@@ -524,6 +529,15 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
         return;
       }
       if (placed.cardOrderFailed) {
+        // The server's own order and this order/place can cross: before
+        // telling the customer anything, ask whether the order exists now.
+        final int? made = await _orderMadeByServer();
+        if (!mounted) return;
+        if (made != null) {
+          await _payment.forgetOpenReference();
+          _leave(KioskPlaceResult.placed(made));
+          return;
+        }
         // The server could not make the order for this paid sale: staff.
         _staffNeeded = true;
         _errorMessage = _t(
@@ -553,6 +567,19 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
     // Paid and placed: hand the order to the confirm screen's Thank You path
     // even if recording failed -- the customer paid and gets their order.
     _leave(placed);
+  }
+
+  /// The order the server made for the approved sale, asked up to three
+  /// times about 2 s apart; null when it still has none.
+  Future<int?> _orderMadeByServer() async {
+    final String? reference = _saleReference;
+    if (reference == null) return null;
+    for (int i = 0; i < 3; i++) {
+      final KioskPaymentResult r = await _payment.check(reference);
+      if (r.orderId != null) return r.orderId;
+      if (i < 2) await _payment.delay(const Duration(seconds: 2));
+    }
+    return null;
   }
 
   /// `payment/record`, retried [_recordRetries] times. Idempotent server-side,
