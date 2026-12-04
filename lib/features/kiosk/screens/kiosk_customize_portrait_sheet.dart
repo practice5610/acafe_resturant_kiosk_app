@@ -377,8 +377,7 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
               final int qty = index < pp.addOnQtyList.length
                   ? (pp.addOnQtyList[index] ?? 1)
                   : 1;
-              final bool counter =
-                  selected && !group.isSingle && !addon.isDefault;
+              final bool counter = selected && group.showsStepper(addon);
               return _SheetOptionTile(
                 u: u,
                 imageGrid: imageGrid,
@@ -399,7 +398,8 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                 },
                 onTap: () {
                   if (addon.isDefault) return;
-                  if (selected && !group.isSingle) return;
+                  // With a stepper, − removes it. Without one, a second tap does.
+                  if (counter && !group.isSingle) return;
                   _trackSheetAddOn(context, !selected, addon);
                   toggle(index);
                 },

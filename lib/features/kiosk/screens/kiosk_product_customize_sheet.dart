@@ -3019,7 +3019,7 @@ class _GroupedAddOnCards extends StatelessWidget {
                   quantity: quantity,
                   // A locked add-on has no quantity to steer, so it never grows
                   // a stepper — one is what comes with the product.
-                  showQuantity: selected && !group.isSingle && !isDefault,
+                  showQuantity: selected && group.showsStepper(addon),
                   reserveQuantity: reserveQuantity,
                   onIncrement: () =>
                       productProvider.setAddOnQuantity(true, index),
@@ -3043,7 +3043,8 @@ class _GroupedAddOnCards extends StatelessWidget {
                     // it never reaches analytics either — a locked card is not
                     // a selection the customer made.
                     if (isDefault) return;
-                    if (selected && !group.isSingle) return;
+                    // With a stepper, − removes it. Without one, a second tap does.
+                    if (selected && !group.isSingle && group.showsStepper(addon)) return;
                     _trackAddOn(context, !selected, addon);
                     productProvider.toggleAddOnInGroup(
                       index: index,

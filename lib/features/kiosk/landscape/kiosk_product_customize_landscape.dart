@@ -856,7 +856,7 @@ class _LandscapeAddOnsStep extends StatelessWidget {
                 selected: selected,
                 isDefault: isDefault,
                 quantity: quantity,
-                showQuantity: selected && !group.isSingle && !isDefault,
+                showQuantity: selected && group.showsStepper(addon),
                 reserveQuantity: true,
                 onIncrement: () =>
                     productProvider.setAddOnQuantity(true, index),
@@ -879,7 +879,8 @@ class _LandscapeAddOnsStep extends StatelessWidget {
                   // Included with the product: inert, exactly as portrait
                   // treats a default add-on.
                   if (isDefault) return;
-                  if (selected && !group.isSingle) return;
+                  // With a stepper, − removes it. Without one, a second tap does.
+                  if (selected && !group.isSingle && group.showsStepper(addon)) return;
                   _trackAddOn(context, !selected, addon);
                   productProvider.toggleAddOnInGroup(
                     index: index,
@@ -1569,7 +1570,7 @@ class _LandscapeChoicesModal extends StatelessWidget {
       // Included with the product: nothing to remove or adjust — same as
       // every other default add-on surface on this screen.
       trailing = const SizedBox.shrink();
-    } else if (qty > 1) {
+    } else if (qty > 1 && product.addOnShowsStepper(addon)) {
       // Same qty rule [_LandscapeAddOnsStep._addOnWrap] draws: a stepper
       // once quantity is above one.
       trailing = Row(

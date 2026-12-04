@@ -1318,7 +1318,7 @@ class _AddOnsSection extends StatelessWidget {
                         selected: selected,
                         isDefault: isDefault,
                         quantity: quantity,
-                        showQuantity: selected && !group.isSingle && !isDefault,
+                        showQuantity: selected && group.showsStepper(addon),
                         onTap: () {
                           if (isDefault) return;
                           productProvider.toggleAddOnInGroup(
