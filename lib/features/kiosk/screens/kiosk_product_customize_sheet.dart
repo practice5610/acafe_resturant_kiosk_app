@@ -9,6 +9,7 @@ import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:acafe_customer/common/providers/product_provider.dart';
 import 'package:acafe_customer/common/responsive/kiosk_responsive.dart';
 import 'package:acafe_customer/features/coupon/providers/coupon_provider.dart';
+import 'package:acafe_customer/features/kiosk/domain/kiosk_addon_removal.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_allergen.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_order_composition.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_navigation_helper.dart';
@@ -54,6 +55,7 @@ import 'package:provider/provider.dart';
 // re-implementing them. Only the navigation shell differs between versions.
 part 'kiosk_product_customize_step_flow.dart';
 part 'kiosk_customize_portrait_sheet.dart';
+part 'kiosk_customize_choices_popup.dart';
 
 // The landscape-orientation redesign (Figma egyp8Y2o5BtoJLo8SrcWrX, nodes
 // 2305:4605/4681/4892) is ALSO a `part` of this library, for the same reason:

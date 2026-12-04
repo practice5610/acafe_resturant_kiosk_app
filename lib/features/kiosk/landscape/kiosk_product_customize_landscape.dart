@@ -1550,58 +1550,6 @@ class _LandscapeChoicesModal extends StatelessWidget {
 
   // -- add-on row + its remove/stepper wiring --------------------------------
 
-  /// Same [ProductProvider.toggleAddOnInGroup] call [_LandscapeAddOnsStep]
-  /// makes when a qty-1 add-on's decrement is tapped — the group/default
-  /// index lists are re-derived here because this row has no [AddOnGroup] in
-  /// scope the way the add-ons step's own build loop does, not because the
-  /// removal RULE itself is any different.
-  void _removeAddOn(
-    BuildContext context,
-    ProductProvider pp,
-    AddOns addon,
-    int index,
-  ) {
-    AddOnGroup? owner;
-    for (final AddOnGroup g in product.effectiveAddOnGroups) {
-      if (g.addons.any((a) => a.id == addon.id)) {
-        owner = g;
-        break;
-      }
-    }
-    final List<int> groupIndexes = owner == null
-        ? [index]
-        : [
-            for (final a in owner.addons)
-              if (product.indexOfAddOn(a.id) != null)
-                product.indexOfAddOn(a.id)!,
-          ];
-    final List<int> defaultIndexes = owner == null
-        ? const <int>[]
-        : [
-            for (final a in owner.addons)
-              if (a.isDefault && product.indexOfAddOn(a.id) != null)
-                product.indexOfAddOn(a.id)!,
-          ];
-    final auth = Provider.of<KioskAuthProvider>(context, listen: false);
-    KioskCustomizeAnalytics.instance.track(
-      KioskCustomizeEvent.addOnDeselected,
-      experience: auth.orderingExperience,
-      productId: product.id,
-      branchId: auth.branchId,
-      deviceId: auth.deviceId,
-      addOnId: addon.id,
-      value: addon.name,
-    );
-    pp.toggleAddOnInGroup(
-      index: index,
-      isSingle: owner?.isSingle ?? false,
-      groupIndexes: groupIndexes,
-      isRequired: owner?.isRequired ?? false,
-      maxSelect: owner?.max,
-      defaultIndexes: defaultIndexes,
-    );
-  }
-
   Widget _popupAddOnRow(
     BuildContext context,
     LandscapeMetrics m,
@@ -1665,7 +1613,7 @@ class _LandscapeChoicesModal extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           KioskTap(
-            onTap: () => _removeAddOn(context, pp, addon, index),
+            onTap: () => kioskRemoveAddOn(context, product, pp, addon, index),
             child: Icon(Icons.delete_outline, size: m.px(18), color: _kInkText),
           ),
           SizedBox(width: m.px(8)),

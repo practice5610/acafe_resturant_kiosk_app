@@ -17,6 +17,11 @@ part of 'kiosk_product_customize_sheet.dart';
 
 const Duration _kSheetStepDuration = Duration(milliseconds: 280);
 
+/// "+ €0.90", or "Included" when the option costs nothing.
+String _sheetPrice(BuildContext context, double delta) => delta > 0
+    ? '+ ${PriceConverterHelper.convertPrice(delta)}'
+    : kioskTranslate(context, 'included', 'Included');
+
 extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
   Widget _buildPortraitSheet(BuildContext context) {
     return Material(
@@ -114,6 +119,7 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                               productProvider: productProvider,
                               onStepTap: _goToStep,
                               maxVisible: KioskSheetSpacing.choicesMaxVisible,
+                              onOverflow: () => _showPortraitChoices(context),
                             ),
                           ),
                         ),
@@ -467,10 +473,6 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
       Provider.of<KioskAuthProvider>(context, listen: false).allergenTagEnabled
           ? kioskTagAllergens(tags)
           : const {};
-
-  String _sheetPrice(BuildContext context, double delta) => delta > 0
-      ? '+ ${PriceConverterHelper.convertPrice(delta)}'
-      : kioskTranslate(context, 'included', 'Included');
 
   /// Same `addon_selected` / `addon_deselected` event the shared add-on cards
   /// record (see [_GroupedAddOnCards._trackAddOn]).

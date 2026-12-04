@@ -401,4 +401,11 @@ class Images {
   static const String kioskSheetChipX = 'assets/svg/kiosk_sheet_chip_x.svg';
   static const String kioskSheetRadioOn = 'assets/svg/kiosk_sheet_radio_on.svg';
   static const String kioskSheetRadioOff = 'assets/svg/kiosk_sheet_radio_off.svg';
+
+  // Portrait "Your choices" popup (Figma 2657:1614 / 1615 / 1637).
+  static const String kioskChoicesBackCircle =
+      'assets/svg/kiosk_choices_back_circle.svg';
+  static const String kioskChoicesChevron =
+      'assets/svg/kiosk_choices_chevron.svg';
+  static const String kioskChoicesTrash = 'assets/svg/kiosk_choices_trash.svg';
 }

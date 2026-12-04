@@ -1172,6 +1172,9 @@ class _YourChoicesRow extends StatelessWidget {
 
   /// Tiles shown before the "+N" overflow (default [_maxVisible]).
   final int? maxVisible;
+
+  /// Replaces what the "+N" tile opens. Null keeps [_showAllChoices].
+  final VoidCallback? onOverflow;
   const _YourChoicesRow({
     required this.s,
     required this.steps,
@@ -1182,6 +1185,7 @@ class _YourChoicesRow extends StatelessWidget {
     required this.onStepTap,
     this.sheetTile,
     this.maxVisible,
+    this.onOverflow,
   });
 
   /// At most this many tiles sit in the row; the rest fold into a "+N" tile.
@@ -1207,7 +1211,12 @@ class _YourChoicesRow extends StatelessWidget {
       final int hidden = tiles.length - inlineCount;
       final _ChoiceEntry more = _ChoiceEntry.overflow(
         count: hidden,
-        onTap: () => _showAllChoices(context, tiles),
+        // The portrait sheet translates the caption; the wide fallback keeps
+        // the original literal.
+        label: sheetTile != null
+            ? kioskTranslate(context, 'more', 'More')
+            : 'More',
+        onTap: onOverflow ?? () => _showAllChoices(context, tiles),
       );
       children.add(sheetTile?.call(more) ?? _ChoiceTile(s: s, entry: more));
     }
@@ -1416,9 +1425,10 @@ class _ChoiceEntry {
   factory _ChoiceEntry.overflow({
     required int count,
     required VoidCallback onTap,
+    String label = 'More',
   }) =>
       _ChoiceEntry._(
-        label: 'More',
+        label: label,
         filled: false,
         isOverflow: true,
         overflowText: '+$count',

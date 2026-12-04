@@ -321,6 +321,99 @@ class KioskSheetSpacing {
   static const double previousBorder = 8;
 }
 
+/// Portrait "Your choices" popup (Figma 2657:1611), in artboard px. Fill is
+/// [KioskColors.card].
+class KioskChoicesSpec {
+  KioskChoicesSpec._();
+
+  static const Color ink = Color(0xFF0D0D0D);
+  static const Color text = Color(0xFF1F1F1F);
+  static const Color line = Color(0xFFDED9C7);
+  static const Color rowFill = Color(0xFFFAF9F7);
+  static const Color price = Color(0xFF6B6B6B);
+  static const Color scrollTrack = Color(0xFFDED8C6);
+  static const Color doneLabel = Color(0xFFFAF9F5);
+  static const Color plusGlyph = Color(0xFFF3F3DD);
+  static const Color buttonFill = Colors.white;
+
+  /// Black at 50%.
+  static const Color scrim = Color(0x80000000);
+  static const Duration transition = Duration(milliseconds: 260);
+
+  static const double width = 2078;
+  static const double height = 2352;
+  static const double border = 6;
+  static const double radius = 30;
+  static const double padding = 96;
+  static const double gap = 56;
+  static const double innerWidth = 1874;
+
+  // Header. The circle art is 157: its 8px stroke straddles the 141 box.
+  static const double headerHeight = 141;
+  static const double back = 141;
+  static const double backLeft = 4;
+  static const double backArt = 157;
+  static const double chevronLeft = 51;
+  static const double chevronTop = 43;
+  static const double chevronWidth = 34.981;
+  static const double chevronHeight = 58.363;
+  static const double titleTop = 27.5;
+
+  // Scroll area.
+  static const double scrollHeight = 1643;
+  static const double rowWidth = 1836;
+  static const double sectionGap = 24;
+  static const double divider = 4;
+  static const double scrollbar = 16;
+  static const double scrollbarRadius = 9;
+  static const double fadeHeight = 221;
+
+  // Row.
+  static const double rowHeight = 182;
+  static const double rowBorder = 3;
+  static const double rowRadius = 24;
+  static const double rowPadLeft = 28;
+  static const double rowPadRight = 48;
+  static const double rowPadV = 28;
+  static const double rowGap = 24;
+  static const double thumb = 120;
+  static const double thumbImage = 100;
+  static const double textGap = 8;
+
+  // CHANGE / CHOOSE.
+  static const double actionHeight = 84;
+  static const double actionBorder = 2.5;
+  static const double actionRadius = 16;
+  static const double actionPadH = 40;
+
+  // Quantity 1: trash, number, + (291.61 wide).
+  static const double trashWidth = 34.146;
+  static const double trashHeight = 52.585;
+  static const double trashTop = 15.71;
+  static const double singleQtyLeft = 114.73;
+  static const double singleQtyWidth = 27.317;
+  static const double singlePlusLeft = 189.17;
+  static const double singleButtonWidth = 102.439;
+  static const double singleButtonRadius = 10.244;
+  static const double singleGlyph = 65.561;
+  static const double singleWidth = 291.61;
+
+  // Quantity 2+: -, number, + (335.55 wide).
+  static const double stepButtonWidth = 104.968;
+  static const double stepButtonRadius = 10.497;
+  static const double stepQtyWidth = 125.614;
+  static const double stepGlyph = 67.18;
+  static const double stepWidth = 335.55;
+
+  static const double buttonHeight = 77.854;
+  static const double buttonTop = 3.07;
+  static const double buttonBorder = 1.575;
+  static const double counterHeight = 84;
+
+  // DONE.
+  static const double doneHeight = 252;
+}
+
 class KioskRadius {
   KioskRadius._();
 
@@ -458,6 +551,39 @@ class KioskTextStyles {
   static TextStyle cardLabel(double u) => _s(loewBold, 56, u);
 
   /// PREVIOUS — Loew Bold 72.
+  // ---- "Your choices" popup (Figma 2657:1611) ----
+
+  static TextStyle popupTitle(double u) =>
+      _s(loewExtraBold, 72, u, height: 1.2, color: KioskChoicesSpec.ink);
+
+  static TextStyle popupSection(double u) =>
+      _s(loewBold, 40, u, height: 1.2, color: KioskChoicesSpec.text);
+
+  static TextStyle popupRowName(double u) =>
+      _s(loewBold, 40, u, height: 1.2, color: KioskChoicesSpec.text);
+
+  static TextStyle popupRowPrice(double u) =>
+      _s(loewRegular, 34, u, height: 1.2, color: KioskChoicesSpec.price);
+
+  static TextStyle popupAction(double u) =>
+      _s(loewExtraBold, 36, u, height: 1.2, color: KioskChoicesSpec.ink);
+
+  static TextStyle popupEmptyPlus(double u) =>
+      // legibility: decorative "+" inside the dashed empty thumb
+      _s(loewMedium, 56, u, height: 1.2, color: KioskChoicesSpec.line);
+
+  static TextStyle popupQty(double u, double size) =>
+      _s(loewExtraBold, size, u, height: 1);
+
+  static TextStyle popupStepGlyph(double u, double size,
+          {required bool filled}) =>
+      _s(loewExtraBold, size, u,
+          height: 1,
+          color: filled ? KioskChoicesSpec.plusGlyph : KioskChoicesSpec.ink);
+
+  static TextStyle popupDone(double u) =>
+      _s(loewExtraBold, 64, u, height: 1.2, color: KioskChoicesSpec.doneLabel);
+
   static TextStyle previous(double u) => _s(loewBold, 72, u);
 
   /// NEXT / ADD TO CART — Loew ExtraBold 72, cream.
