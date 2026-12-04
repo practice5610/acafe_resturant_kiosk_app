@@ -60,6 +60,7 @@ import 'package:acafe_customer/features/pos/providers/pos_staff_session_provider
 import 'package:acafe_customer/features/pos/domain/pos_staff_session.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_waiting_card.dart';
 import 'package:acafe_customer/features/splash/providers/splash_provider.dart';
+import 'package:acafe_customer/features/kiosk/domain/kiosk_order_quote.dart';
 import 'package:acafe_customer/helper/branch_currency.dart';
 import 'package:acafe_customer/helper/custom_snackbar_helper.dart';
 import 'package:flutter/material.dart';
@@ -118,7 +119,13 @@ class _PosPaymentSelectionScreenState extends State<PosPaymentSelectionScreen> {
   /// answered yet.
   bool _cancelling = false;
 
-  bool get _isWaitingForTerminal => _phase == PosCheckoutPhase.awaitingTerminal;
+  bool get _isWaitingForTerminal =>
+      _phase == PosCheckoutPhase.awaitingTerminal ||
+      _phase == PosCheckoutPhase.checkingPayment;
+
+  /// MagicPay: our reference for the sale on the terminal, shown while its
+  /// result is being checked (F8) so staff can find it.
+  String? _paymentReference;
 
   /// True once the terminal has turned a card payment down and the operator has
   /// not yet chosen Cancel or Try Again.
@@ -539,6 +546,12 @@ class _PosPaymentSelectionScreenState extends State<PosPaymentSelectionScreen> {
     required int cents,
     required VoidCallback retry,
   }) async {
+    // Split payments are not supported for launch (no entry point reaches
+    // here any more), and a MagicPay charge needs a quote for the whole sale.
+    if (posUsesMagicPay()) {
+      showCustomSnackBarHelper('Split payments are not supported.');
+      return (paid: false, reference: null);
+    }
     final double amount = posCentsToMoney(cents, decimals: _cash.decimals);
     setState(() {
       _declined = false;
@@ -579,7 +592,6 @@ class _PosPaymentSelectionScreenState extends State<PosPaymentSelectionScreen> {
             charged ? (posPaymentFailureText(payment) ?? '') : 'Payment canceled',
             isError: charged);
       case KioskPaymentStatus.failed:
-      case KioskPaymentStatus.unknown:
         setState(() {
           _declined = true;
           _declinedAmount = amount;
@@ -587,6 +599,9 @@ class _PosPaymentSelectionScreenState extends State<PosPaymentSelectionScreen> {
         });
       case KioskPaymentStatus.canceled:
         showCustomSnackBarHelper('Payment canceled', isError: false);
+      case KioskPaymentStatus.unknown:
+        showCustomSnackBarHelper(
+            'Still checking the card payment. Do not charge again.');
     }
     return (paid: false, reference: null);
   }
@@ -1563,6 +1578,8 @@ class _PosPaymentSelectionScreenState extends State<PosPaymentSelectionScreen> {
       case PosCheckoutStatus.orderFailed:
       case PosCheckoutStatus.paymentFailed:
       case PosCheckoutStatus.paymentCanceled:
+      case PosCheckoutStatus.priceChanged:
+      case PosCheckoutStatus.needsAttention:
         showCustomSnackBarHelper(
           result.message ?? 'The employee tab could not be opened.',
           isError: true,
@@ -1804,7 +1821,10 @@ class _PosPaymentSelectionScreenState extends State<PosPaymentSelectionScreen> {
     _confirm(total, tip);
   }
 
-  Future<void> _confirm(double total, double tip) async {
+  Future<void> _confirm(double total, double tip,
+      {KioskQuote? acceptedQuote}) async {
+    // E1: one charge per tap. Set synchronously, before any await, so a second
+    // tap in the same frame is refused too.
     if (_confirming) return;
     final CartProvider cart = context.read<CartProvider>();
     if (!cart.cartList.any((line) => line != null)) return;
@@ -1817,11 +1837,17 @@ class _PosPaymentSelectionScreenState extends State<PosPaymentSelectionScreen> {
       _phase = null;
       _cancelling = false;
       _declined = false;
+      _paymentReference = null;
     });
     final PosCheckoutResult result = await posConfirmPayment(
       context,
       method: _sale.paymentMethod,
       idempotencyKey: _cardKey,
+      acceptedQuote: acceptedQuote,
+      onReference: (reference) {
+        if (!mounted) return;
+        setState(() => _paymentReference = reference);
+      },
       // The tip chosen on this screen; added to the charge and the stored
       // total and sent as tip_amount. 0 = no tip, unchanged behaviour.
       tipAmount: tip,
@@ -1879,6 +1905,29 @@ class _PosPaymentSelectionScreenState extends State<PosPaymentSelectionScreen> {
         });
       case PosCheckoutStatus.paymentCanceled:
         showCustomSnackBarHelper('Payment canceled', isError: false);
+      case PosCheckoutStatus.priceChanged:
+        // Nothing charged: the server's total (or currency) is not the
+        // ticket's. Charge the new total only once the operator agrees.
+        final KioskQuote? quote = result.quote;
+        if (quote == null) return;
+        final String newTotal =
+            PosHomeSpec.formatPrice(quote.total, padZero: false);
+        final bool? charge = await PosCompleteConfirmationDialog.show(
+          context,
+          heading: 'Prices have been updated',
+          subtext: 'The new total is $newTotal. Nothing has been charged yet.',
+          cancelLabel: 'Back',
+          confirmLabel: 'Charge $newTotal',
+          compact: true,
+        );
+        if (charge == true && mounted) {
+          await _confirm(total, tip, acceptedQuote: quote);
+        }
+      case PosCheckoutStatus.needsAttention:
+        showCustomSnackBarHelper(
+          result.message ?? 'Check the card payment before charging again.',
+          isError: true,
+        );
       case PosCheckoutStatus.orderFailed:
         // Money may already have moved, so this cannot read as a plain retry.
         showCustomSnackBarHelper(
@@ -2090,6 +2139,9 @@ class _PosPaymentSelectionScreenState extends State<PosPaymentSelectionScreen> {
                           child: PosWaitingCard(
                             // A split payment quotes its own amount.
                             amountDue: _waitingAmount ?? grandTotal,
+                            checking:
+                                _phase == PosCheckoutPhase.checkingPayment,
+                            reference: _paymentReference,
                             cancelling: _cancelling,
                             onCancel:
                                 _cancelling ? null : _cancelTransaction,
