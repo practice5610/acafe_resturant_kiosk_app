@@ -122,6 +122,7 @@ class _EditLineScreenState extends State<_EditLineScreen> {
   late List<List<bool?>> _flags;
   late Set<int> _selectedAddonIds;
   late Set<int> _origAddonIds;
+  late Map<int, int> _origQuantities;
   late Map<int, AddOns> _addOnById;
   String? _note;
 
@@ -132,10 +133,11 @@ class _EditLineScreenState extends State<_EditLineScreen> {
     final src = widget.line.variations ?? const [];
     _flags = [for (final row in src) List<bool?>.from(row)];
 
-    _origAddonIds = {
+    _origQuantities = {
       for (final a in widget.line.addOnIds ?? const <AddOn>[])
-        if (a.id != null) a.id!,
+        if (a.id != null) a.id!: a.quantity ?? 1,
     };
+    _origAddonIds = _origQuantities.keys.toSet();
     _selectedAddonIds = Set<int>.from(_origAddonIds);
     _note = widget.line.instruction;
 
@@ -152,7 +154,10 @@ class _EditLineScreenState extends State<_EditLineScreen> {
   PosReceiptLineEdits get _edits => PosReceiptLineEdits(
         flags: _flags,
         addOnIds: [
-          for (final id in _selectedAddonIds) AddOn(id: id, quantity: 1),
+          // An add-on the line was sold with keeps its quantity; a new one
+          // is one.
+          for (final id in _selectedAddonIds)
+            AddOn(id: id, quantity: _origQuantities[id] ?? 1),
         ],
         instruction: _note,
       );
@@ -164,18 +169,26 @@ class _EditLineScreenState extends State<_EditLineScreen> {
     double origTotal = 0;
     double newTotal = 0;
     for (final entry in _addOnById.entries) {
-      final price = entry.value.effectivePrice;
+      // The receipt hands sold add-ons over at their sold price.
+      final price =
+          entry.value.effectivePrice * (_origQuantities[entry.key] ?? 1);
       if (_origAddonIds.contains(entry.key)) origTotal += price;
       if (_selectedAddonIds.contains(entry.key)) newTotal += price;
     }
     return newTotal - origTotal;
   }
 
-  /// Add-ons plus option surcharges, per unit.
-  double get _priceDelta =>
-      _addonDelta +
-      posLineVariationSurcharge(_preview) -
-      posLineVariationSurcharge(widget.line);
+  /// What the edit moves the line by, for the CTA. Null when the till cannot
+  /// know it: the server re-prices the discount on a discounted line whose
+  /// option surcharge changes. The sidebar then shows the server's figure.
+  double? get _priceDelta {
+    final double surcharge = posLineVariationSurcharge(_preview) -
+        posLineVariationSurcharge(widget.line);
+    if (surcharge.abs() >= 0.005 && (widget.line.discountAmount ?? 0) > 0) {
+      return null;
+    }
+    return (_addonDelta + surcharge) * (widget.line.quantity ?? 1);
+  }
 
   /// Same rules as the customize screen (ProductProvider.setCartVariationIndex):
   /// a required single choice always holds exactly one pick, an optional one
@@ -640,7 +653,7 @@ class _RightSidebar extends StatelessWidget {
     final String price = PosHomeSpec.formatPrice(kioskLineUnitPrice(preview));
     final String? unit = posReceiptUnit(preview);
     final String priceLine = unit == null ? price : '$price · $unit';
-    final List<PosReceiptNote> picks = posReceiptNotes(preview);
+    final List<PosReceiptNote> picks = posReceiptNotes(preview, showQuantities: true);
     final String? note = preview.instruction;
 
     return Container(
@@ -746,14 +759,15 @@ class _PickRow extends StatelessWidget {
 // ── Footer ────────────────────────────────────────────────────────────────────
 
 class _Footer extends StatelessWidget {
-  /// Per-unit price change: add-ons plus option surcharges.
-  final double delta;
+  /// What the line moves by; null when only the server can say.
+  final double? delta;
   final VoidCallback onConfirm;
 
   const _Footer({required this.delta, required this.onConfirm});
 
   String _ctaLabel() {
-    if (delta.abs() < 0.005) return 'UPDATE ITEM';
+    final double? delta = this.delta;
+    if (delta == null || delta.abs() < 0.005) return 'UPDATE ITEM';
     final String formatted = PriceConverterHelper.convertPrice(delta.abs());
     final String sign = delta > 0 ? '+' : '-';
     return 'UPDATE ITEM  •  $sign $formatted';

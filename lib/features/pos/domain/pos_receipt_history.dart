@@ -221,9 +221,16 @@ CartModel? _lineFromOrderDetail(Map<String, dynamic> detail) {
       ],
   ];
 
+  // add_on_qtys runs parallel to add_on_ids; a row without it sold one each.
+  final List<dynamic> ids = detail['add_on_ids'] as List? ?? const [];
+  final List<dynamic> quantities = detail['add_on_qtys'] as List? ?? const [];
   final List<AddOn> selectedAddOns = [
-    for (final dynamic id in (detail['add_on_ids'] as List? ?? const []))
-      if (_asInt(id) != null) AddOn(id: _asInt(id), quantity: 1),
+    for (int i = 0; i < ids.length; i++)
+      if (_asInt(ids[i]) != null)
+        AddOn(
+          id: _asInt(ids[i]),
+          quantity: (i < quantities.length ? _asInt(quantities[i]) : null) ?? 1,
+        ),
   ];
 
   final double price = _asDouble(detail['price']) ?? 0;

@@ -214,7 +214,7 @@ String posReceiptPrintHtml(
         '${PosHomeSpec.formatPrice(kioskLineUnitPrice(line) * quantity)}'
         '</span></div>');
     out.write('<div class="pr-line-sub">${_esc('$unit$size')}</div>');
-    for (final note in posReceiptNotes(line)) {
+    for (final note in posReceiptNotes(line, showQuantities: true)) {
       out.write('<div class="pr-note">'
           '${note.included ? '+' : '−'} ${_esc(note.label)}</div>');
     }
