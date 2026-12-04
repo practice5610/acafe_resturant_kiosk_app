@@ -579,6 +579,7 @@ class _PosPaymentSelectionScreenState extends State<PosPaymentSelectionScreen> {
             charged ? (posPaymentFailureText(payment) ?? '') : 'Payment canceled',
             isError: charged);
       case KioskPaymentStatus.failed:
+      case KioskPaymentStatus.unknown:
         setState(() {
           _declined = true;
           _declinedAmount = amount;

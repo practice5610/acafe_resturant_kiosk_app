@@ -141,6 +141,7 @@ Future<PosCheckoutResult> posConfirmPayment(
       case KioskPaymentStatus.paid:
         paymentRef = payment.paymentRef;
       case KioskPaymentStatus.failed:
+      case KioskPaymentStatus.unknown:
         return PosCheckoutResult(PosCheckoutStatus.paymentFailed,
             message: posPaymentFailureText(payment),
             definitive: payment.definitive,
@@ -285,7 +286,11 @@ String? posPaymentFailureText(KioskPaymentResult r) {
     case KioskPaymentFailure.approvedAfterCancel:
       return 'The card was charged after the payment was cancelled. '
           'No order was placed -- refund or reconcile it.';
+    case KioskPaymentFailure.stillChecking:
+      return 'The card payment is not confirmed yet. Do not charge again.';
     case KioskPaymentFailure.quoteExpired:
+    case KioskPaymentFailure.quoteUsed:
+    case KioskPaymentFailure.currencyMismatch:
       return 'The order total changed. Nothing was charged; try again.';
   }
 }

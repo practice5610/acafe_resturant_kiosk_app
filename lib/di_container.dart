@@ -100,7 +100,9 @@ Future<void> init() async {
           // started with KIOSK_STUB_TERMINAL=true, so it compiles away.
           api: kStubTerminalEnabled
               ? StubTerminalMagicPayApi(DioMagicPayApi(dioClient: sl()))
-              : DioMagicPayApi(dioClient: sl())));
+              : DioMagicPayApi(dioClient: sl()),
+          // The open sale's reference survives a crash/restart (D3 / F5).
+          prefs: sl()));
 
   // Provider
   sl.registerLazySingleton(() => DataSyncProvider());

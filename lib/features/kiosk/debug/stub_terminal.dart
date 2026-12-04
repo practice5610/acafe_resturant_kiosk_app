@@ -33,8 +33,8 @@ enum StubTerminalMode {
   /// Fake: the customer cancels at the terminal after the delay.
   customerCancel('Customer cancels at terminal'),
 
-  /// Fake: `pending` forever, which drives the 5-minute timeout.
-  noResponse('No response (5-min timeout)'),
+  /// Fake: `pending` forever, which drives the polling timeout.
+  noResponse('No response (checking state)'),
 
   /// Fake: the start request never reaches the server (network failure).
   startNetworkError('Network failure on start'),
@@ -156,6 +156,10 @@ class StubTerminalMagicPayApi implements MagicPayApi {
     }
     return real.cancel(reference);
   }
+
+  /// Fake sales are never "current"; real ones come from the backend.
+  @override
+  Future<MagicPayReply> current() => real.current();
 
   /// Always the real backend: the record path is what is under test.
   @override

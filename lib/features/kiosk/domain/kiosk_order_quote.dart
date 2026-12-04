@@ -1,6 +1,7 @@
 import 'package:acafe_customer/data/datasource/remote/dio/dio_client.dart';
 import 'package:acafe_customer/utill/app_constants.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 /// The server's total for the cart, asked BEFORE the card is charged
 /// (`POST /api/v1/kiosk/order/quote`, device-token auth). The body is the same
@@ -12,20 +13,37 @@ class KioskQuote {
   final double total;
   final String? quoteId;
 
+  /// The currency the server will charge in (`currency`, e.g. "USD").
+  final String? currency;
+
   /// Backend error code (`stock`, `product-unavailable`, `coupon`, ...); null
   /// when the server was not reached.
   final String? code;
   final String? message;
 
-  const KioskQuote._(this.ok, this.total, this.quoteId, this.code, this.message);
+  const KioskQuote._(this.ok, this.total, this.quoteId, this.code, this.message,
+      [this.currency]);
+
+  /// A quote as the server would answer it (tests).
+  @visibleForTesting
+  const KioskQuote.ok(this.total, this.quoteId, {this.currency})
+      : ok = true,
+        code = null,
+        message = null;
 
   factory KioskQuote.fromReply(int? statusCode, Map<String, dynamic> body) {
     final bool success =
         statusCode != null && statusCode >= 200 && statusCode < 300;
     final String quoteId = '${body['quote_id'] ?? ''}';
     if (success && quoteId.isNotEmpty) {
-      return KioskQuote._(true,
-          double.tryParse('${body['total'] ?? ''}') ?? 0, quoteId, null, null);
+      final String currency = '${body['currency'] ?? ''}'.trim();
+      return KioskQuote._(
+          true,
+          double.tryParse('${body['total'] ?? ''}') ?? 0,
+          quoteId,
+          null,
+          null,
+          currency.isEmpty ? null : currency.toUpperCase());
     }
     String? code;
     String? message;
@@ -37,6 +55,10 @@ class KioskQuote {
     }
     return KioskQuote._(false, 0, null, code, message);
   }
+
+  /// 422 `nothing-to-charge`: the total is 0 or less, so there is no card
+  /// charge at all.
+  bool get nothingToCharge => code == 'nothing-to-charge';
 
   /// More than rounding apart from what the kiosk worked out itself, so the
   /// customer must see the new total before anything is charged. Same

@@ -23,7 +23,18 @@ class KioskPlaceResult {
   final bool success;
   final String? orderId;
   final String? message;
-  const KioskPlaceResult({required this.success, this.orderId, this.message});
+
+  /// Backend error code when [success] is false (e.g. `card-order-failed`:
+  /// the card was charged but the server could not make the order).
+  final String? code;
+  const KioskPlaceResult(
+      {required this.success, this.orderId, this.message, this.code});
+
+  /// An order the server already placed for an approved card sale.
+  factory KioskPlaceResult.placed(int orderId) =>
+      KioskPlaceResult(success: true, orderId: '$orderId');
+
+  bool get cardOrderFailed => code == 'card-order-failed';
 }
 
 /// `order_note` sent with a kiosk order: the existing "Kiosk order — <name>"
@@ -86,6 +97,8 @@ Future<KioskPlaceResult> placeKioskOrder(
   // default 'cash_on_delivery', so their payload is unchanged.
   String paymentMethod = 'cash_on_delivery',
 }) async {
+  final seam = debugKioskPlaceOrder;
+  if (seam != null) return seam(amount, paymentRef);
   final orderProvider = Provider.of<OrderProvider>(context, listen: false);
   final authProvider = Provider.of<AuthProvider>(context, listen: false);
 
@@ -113,7 +126,10 @@ Future<KioskPlaceResult> placeKioskOrder(
       (bool success, String? message, String orderId) {
     if (!completer.isCompleted) {
       completer.complete(KioskPlaceResult(
-          success: success, orderId: orderId, message: message));
+          success: success,
+          orderId: orderId,
+          message: message,
+          code: success ? null : orderProvider.lastPlaceOrderErrorCode));
     }
   }, asGuest: true);
   return completer.future;
@@ -123,10 +139,23 @@ Future<KioskPlaceResult> placeKioskOrder(
 /// charged (`kiosk/order/quote`). Sends exactly the body [placeKioskOrder]
 /// will post, so the quote and the order are priced the same way.
 Future<KioskQuote> quoteKioskOrder(BuildContext context,
-    {required double amount}) {
-  final body = kioskOrderBody(context, amount: amount);
+    {required double amount, double? tipAmountOverride}) {
+  final Future<KioskQuote> Function(double amount)? seam = debugKioskQuote;
+  if (seam != null) return seam(amount);
+  final body = kioskOrderBody(context,
+      amount: amount, tipAmountOverride: tipAmountOverride);
   return KioskQuoteApi(dioClient: di.sl<DioClient>()).quote(body.toJson());
 }
+
+/// Test seam for the quote call (gets the local total): null in production.
+@visibleForTesting
+Future<KioskQuote> Function(double amount)? debugKioskQuote;
+
+/// Test seam for [placeKioskOrder] on the kiosk payment screen: null in
+/// production.
+@visibleForTesting
+Future<KioskPlaceResult> Function(double amount, String? paymentRef)?
+    debugKioskPlaceOrder;
 
 /// The order/place body for the current cart -- shared by [placeKioskOrder]
 /// and [quoteKioskOrder].

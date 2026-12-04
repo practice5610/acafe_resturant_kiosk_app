@@ -11,6 +11,7 @@ import 'package:acafe_customer/features/category/providers/category_provider.dar
 import 'package:acafe_customer/features/kiosk/domain/kiosk_intro_image.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_language_offering.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_menu_image_helper.dart';
+import 'package:acafe_customer/features/kiosk/domain/kiosk_payment_resume.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_translate.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_deal_provider.dart';
 import 'package:acafe_customer/features/language/providers/localization_provider.dart';
@@ -213,7 +214,11 @@ class _KioskWelcomeScreenState extends State<KioskWelcomeScreen> {
     _localization.addListener(_syncSelected);
     _dropMissingFlags();
     _loadManifest();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _startMenuPrefetch());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _startMenuPrefetch();
+      // After a restart: finish a card sale that was still running (D3/F5).
+      if (mounted) resumeOpenKioskPaymentOnce(context);
+    });
   }
 
   @override
