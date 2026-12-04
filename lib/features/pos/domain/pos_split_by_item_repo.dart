@@ -1,6 +1,6 @@
 import 'package:acafe_customer/common/models/api_response_model.dart';
 import 'package:acafe_customer/data/datasource/remote/dio/dio_client.dart';
-import 'package:acafe_customer/data/datasource/remote/exception/api_error_handler.dart';
+import 'package:acafe_customer/features/pos/domain/pos_split_repo.dart';
 import 'package:acafe_customer/utill/app_constants.dart';
 
 /// API access for the split-by-item endpoints.
@@ -44,7 +44,7 @@ class PosSplitByItemRepo {
           await dioClient.post(AppConstants.splitByItemPayItemsUri, data: body);
       return ApiResponseModel.withSuccess(response);
     } catch (e) {
-      return ApiResponseModel.withError(ApiErrorHandler.getMessage(e));
+      return ApiResponseModel.withError(posSplitErrorOf(e));
     }
   }
 
@@ -58,7 +58,7 @@ class PosSplitByItemRepo {
       );
       return ApiResponseModel.withSuccess(response);
     } catch (e) {
-      return ApiResponseModel.withError(ApiErrorHandler.getMessage(e));
+      return ApiResponseModel.withError(posSplitErrorOf(e));
     }
   }
 }

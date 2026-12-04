@@ -116,12 +116,12 @@ class PosPaymentMethodSelector extends StatelessWidget {
     ];
 
     // Indices into [_otherMethods]: 0 split-by-item, 1 split-by-payment,
-    // 2 invoice, 3 stand-alone, 4 open-employee-tab. Change-method flows omit
-    // the splits and the employee tab (a receipt's method is never an
-    // employee tab -- that is a sale action, not a tender).
+    // 2 invoice, 3 stand-alone, 4 open-employee-tab. The two split rows are
+    // never shown: split payments are not supported for launch (the backend
+    // answers 410 split-not-supported). Change-method flows also omit the
+    // employee tab (a receipt's method is never an employee tab -- that is a
+    // sale action, not a tender).
     final List<int> visible = [
-      if (showSplitOptions) 0,
-      if (showSplitOptions) 1,
       2,
       3,
       if (showSplitOptions) 4,

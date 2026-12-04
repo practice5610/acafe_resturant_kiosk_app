@@ -162,7 +162,7 @@ void main() {
 
     testWidgets('pressed state ripples inside the rounded tile', (tester) async {
       await pumpPaymentScreen(tester);
-      for (final label in ['Card', 'Split by item']) {
+      for (final label in ['Card', 'Invoice']) {
         final InkWell ink = tester.widget<InkWell>(
             find.ancestor(of: find.text(label), matching: find.byType(InkWell)).first);
         expect(ink.borderRadius, isNotNull, reason: label);
