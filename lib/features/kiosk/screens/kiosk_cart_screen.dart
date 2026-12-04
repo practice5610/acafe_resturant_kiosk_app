@@ -18,6 +18,7 @@ import 'package:acafe_customer/features/kiosk/screens/kiosk_order_line_card.dart
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_upsell_sheet.dart';
 import 'package:acafe_customer/features/splash/providers/splash_provider.dart';
 import 'package:acafe_customer/localization/language_constrants.dart';
+import 'package:acafe_customer/helper/branch_currency.dart';
 import 'package:acafe_customer/main.dart';
 import 'package:acafe_customer/theme/text_legibility.dart';
 import 'package:acafe_customer/utill/styles.dart';
@@ -34,7 +35,8 @@ String kioskCommaPrice(double amount) {
   final configModel =
       ctx == null ? null : Provider.of<SplashProvider>(ctx, listen: false).configModel;
   final int decimals = configModel?.decimalPointSettings ?? 2;
-  final String symbol = configModel?.currencySymbol ?? '€';
+  final String symbol =
+      BranchCurrency.symbol ?? configModel?.currencySymbol ?? '€';
   final String position = configModel?.currencySymbolPosition ?? 'left';
 
   final List<String> parts = amount.toStringAsFixed(decimals).split('.');

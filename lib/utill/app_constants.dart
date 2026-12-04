@@ -41,6 +41,9 @@ class AppConstants {
   static const String kioskOrderQuoteUri = '/api/v1/kiosk/order/quote';
   static const String kioskPaymentStatusUri = '/api/v1/kiosk/payment/status';
   static const String kioskPaymentCancelUri = '/api/v1/kiosk/payment/cancel';
+  // This device's latest open (or just approved) card payment: a kiosk that
+  // restarted or lost its network resumes it instead of charging again.
+  static const String kioskPaymentCurrentUri = '/api/v1/kiosk/payment/current';
   static const String kioskPaymentRecordUri = '/api/v1/kiosk/payment/record';
   static const String kioskPaymentReconcileUri =
       '/api/v1/kiosk/payment/reconcile';
@@ -217,6 +220,14 @@ class AppConstants {
   /// This device's MagicPay terminal (POI) id, from the device payload. Absent
   /// = no MagicPay (every Europe device). Never sent back to the server.
   static const String kioskMagicPayPoiDeviceId = 'kiosk_magicpay_poi_device_id';
+  /// The currency the branch CHARGES in (`branch.currency` / `currency_symbol`
+  /// from device/me). Absent = prices keep the restaurant config's symbol.
+  static const String kioskBranchCurrency = 'kiosk_branch_currency';
+  static const String kioskBranchCurrencySymbol = 'kiosk_branch_currency_symbol';
+  /// The card payment this device started and has not finished handling yet
+  /// (its payment/start reference). Survives a crash/restart, so the payment
+  /// screen resumes that sale instead of charging again (D3 / F5).
+  static const String kioskOpenPaymentRef = 'kiosk_open_payment_ref';
   /// A POS till temporarily serving as a kiosk. SESSION-SCOPED: this key lives
   /// in the browser's `sessionStorage` (see [KioskAuthRepo]), NOT
   /// SharedPreferences/localStorage. A POS⇄Kiosk switch is temporary, so it

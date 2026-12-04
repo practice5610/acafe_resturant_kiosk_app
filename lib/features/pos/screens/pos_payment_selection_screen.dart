@@ -60,6 +60,7 @@ import 'package:acafe_customer/features/pos/providers/pos_staff_session_provider
 import 'package:acafe_customer/features/pos/domain/pos_staff_session.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_waiting_card.dart';
 import 'package:acafe_customer/features/splash/providers/splash_provider.dart';
+import 'package:acafe_customer/helper/branch_currency.dart';
 import 'package:acafe_customer/helper/custom_snackbar_helper.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -850,8 +851,9 @@ class _PosPaymentSelectionScreenState extends State<PosPaymentSelectionScreen> {
 
   /// The denomination table for this terminal's currency (symbol-keyed, EUR
   /// fallback — there is no ISO code in the config).
-  PosCashDenominations _cashDenominations() => PosCashDenominations.forSymbol(
-      context.read<SplashProvider>().configModel?.currencySymbol);
+  PosCashDenominations _cashDenominations() =>
+      PosCashDenominations.forSymbol(BranchCurrency.symbol ??
+          context.read<SplashProvider>().configModel?.currencySymbol);
 
   /// Quick-cash chips for the primary Cash pane: Exact plus up to four smart
   /// suggestions built from the amount due. Replaces the fixed €5/€10/€20/€50
