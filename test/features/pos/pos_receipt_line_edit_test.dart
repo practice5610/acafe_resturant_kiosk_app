@@ -327,6 +327,7 @@ void main() {
       expect(posReceiptSaveLines([edited]), [
         {
           'add_on_ids': [199],
+          'add_on_qtys': [1],
           'variations': [
             {
               'name': 'Size',

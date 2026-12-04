@@ -567,6 +567,7 @@ class _RefundReceiptCard extends StatelessWidget {
               line: lines[i],
               imageUrl: '',
               inset: true,
+              showAddOnQuantities: true,
               background: on ? _pickedFill : null,
               trailing: PosPayCheckbox(checked: on),
             ),

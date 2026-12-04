@@ -4,7 +4,8 @@ import 'package:acafe_customer/data/datasource/remote/dio/dio_client.dart';
 import 'package:acafe_customer/data/datasource/remote/exception/api_error_handler.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_place_order.dart';
 
-/// The `lines` body of save-changes: each line's add-ons, its picks (in
+/// The `lines` body of save-changes: each line's add-ons and their quantities,
+/// its picks (in
 /// checkout's own `cart.*.variations` shape) and its note.
 ///
 /// Every line is sent whole. The server leaves a line whose picks did not
@@ -17,6 +18,10 @@ List<Map<String, dynamic>> posReceiptSaveLines(List<CartModel> editLines) {
         'add_on_ids': [
           for (final AddOn addOn in line.addOnIds ?? const <AddOn>[])
             if (addOn.id != null) addOn.id!,
+        ],
+        'add_on_qtys': [
+          for (final AddOn addOn in line.addOnIds ?? const <AddOn>[])
+            if (addOn.id != null) addOn.quantity ?? 1,
         ],
         'variations': [
           for (final variation in kioskOrderVariations(line)) variation.toJson(),
@@ -46,6 +51,23 @@ class PosReceiptSaveChangesRepo {
     try {
       final response = await dioClient.post(
         '/api/v1/kiosk/manager/transactions/$orderId/save-changes',
+        data: {'lines': posReceiptSaveLines(editLines)},
+      );
+      return ApiResponseModel.withSuccess(response);
+    } catch (e) {
+      return ApiResponseModel.withError(ApiErrorHandler.getMessage(e));
+    }
+  }
+
+  /// The total [saveChanges] would store for these lines, computed by the
+  /// server and writing nothing. The till never works this figure out itself.
+  Future<ApiResponseModel> previewChanges({
+    required int orderId,
+    required List<CartModel> editLines,
+  }) async {
+    try {
+      final response = await dioClient.post(
+        '/api/v1/kiosk/manager/transactions/$orderId/save-changes/preview',
         data: {'lines': posReceiptSaveLines(editLines)},
       );
       return ApiResponseModel.withSuccess(response);

@@ -140,6 +140,10 @@ class PosReceiptLine extends StatelessWidget {
   /// the live-sale rows keep their Figma layout, so it defaults false.
   final bool showInstruction;
 
+  /// True writes "2× Oat milk" for an add-on sold more than once. Receipts
+  /// turn it on; see [posReceiptNotes].
+  final bool showAddOnQuantities;
+
   const PosReceiptLine({
     super.key,
     required this.line,
@@ -152,11 +156,13 @@ class PosReceiptLine extends StatelessWidget {
     this.trailing,
     this.background,
     this.showInstruction = false,
+    this.showAddOnQuantities = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final List<PosReceiptNote> notes = posReceiptNotes(line);
+    final List<PosReceiptNote> notes =
+        posReceiptNotes(line, showQuantities: showAddOnQuantities);
     final String? unit = posReceiptUnit(line);
     final String price = PosHomeSpec.formatPrice(kioskLineUnitPrice(line));
     final String priceLine = unit == null ? price : '$price · $unit';
