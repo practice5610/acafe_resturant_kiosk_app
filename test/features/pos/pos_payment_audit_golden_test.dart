@@ -28,14 +28,7 @@ import 'package:acafe_customer/features/pos/domain/pos_split_session.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_split_by_item_panel.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_fit_column.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_declined_card.dart';
-import 'package:acafe_customer/common/models/api_response_model.dart';
-import 'package:acafe_customer/di_container.dart' show sl;
-import 'package:acafe_customer/features/pos/domain/pos_receipt_history.dart';
-import 'package:acafe_customer/features/pos/domain/pos_refund_repo.dart';
-import 'package:acafe_customer/features/pos/domain/pos_refund_session.dart';
-import 'package:acafe_customer/features/pos/screens/pos_refund_screen.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_invoice_panel.dart';
-import 'package:dio/dio.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_receipt_dialog.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_payment_error_card.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_payment_success_card.dart';
@@ -229,10 +222,6 @@ Future<CartProvider> pumpPaymentApp(
                     initialLocation: '/pay',
                     routes: [
                       GoRoute(path: '/pay', builder: (_, __) => home(prefs)),
-                      GoRoute(
-                        path: PosRoutes.refund,
-                        builder: (_, __) => const PosRefundScreen(),
-                      ),
                       for (final String stub in [
                         PosRoutes.home,
                         PosRoutes.receipts,
@@ -520,14 +509,6 @@ final Map<String, Future<void> Function(WidgetTester)> auditFrames = {
       )),
   '18a_receipt_email': (t) => _receiptFrame(t, print: false),
   '18b_receipt_print': (t) => _receiptFrame(t, print: true),
-  '25_refund_select': (t) => _refundFrame(t, step: 25),
-  '26_refund_method': (t) => _refundFrame(t, step: 26),
-  '26b_refund_method_last4_credit': (t) =>
-      _refundFrame(t, step: 26, backendData: true),
-  '27_refund_waiting': (t) => _refundFrame(t, step: 27),
-  '28_refund_complete': (t) => _refundFrame(t, step: 28),
-  '29_refund_split_confirm': (t) => _refundFrame(t, step: 29, split: true),
-  '30_refund_split_done': (t) => _refundFrame(t, step: 30, split: true),
   '22_terminal_offline': (t) => pumpOverlayFrame(
       t,
       PosPaymentErrorCard.terminalOffline(
@@ -593,7 +574,6 @@ Future<void> _sbiFrame(
         onToggleItem: (_) {},
         onPaymentMethodChanged: (_) {},
         groups: [if (paid != null) paid],
-        onRefund: (_) {},
         fill: fill,
       ),
     ),
@@ -672,173 +652,6 @@ Future<void> _receiptFrame(WidgetTester tester, {required bool print}) async {
   await tester.pump(const Duration(milliseconds: 300));
 }
 
-/// Answers the refund endpoints like the backend does for the Dylan order.
-class _FakeRefundRepo extends PosRefundRepo {
-  _FakeRefundRepo(DioClient dio) : super(dioClient: dio);
-
-  static ApiResponseModel _ok(Map<String, dynamic> data) =>
-      ApiResponseModel.withSuccess(Response<dynamic>(
-        requestOptions: RequestOptions(path: ''),
-        statusCode: 200,
-        data: data,
-      ));
-
-  static const Map<String, dynamic> _ledger = {
-    'refundable_remaining': 19.0,
-    'refunds': <dynamic>[],
-  };
-
-  @override
-  Future<ApiResponseModel> list({
-    required int orderId,
-    required int deviceId,
-  }) async =>
-      _ok(_ledger);
-
-  @override
-  Future<ApiResponseModel> create({
-    required int orderId,
-    required int deviceId,
-    required String reference,
-    String? reason,
-    List<int>? itemsJson,
-    int? partialPaymentId,
-    int? splitGroupId,
-  }) async {
-    // Like RefundController: the whole remaining balance of the source.
-    final int? source = partialPaymentId ?? splitGroupId;
-    final PosRefundSplit? split = source == null
-        ? null
-        : PosRefundSession.instance.splits.firstWhere((s) => s.id == source);
-    return _ok({
-      'refund_id': 1,
-      'refund_seq': 1,
-      'amount': posRefundableAmount(ledger: _ledger, split: split),
-      'method': split?.method ?? 'card',
-    });
-  }
-
-  @override
-  Future<ApiResponseModel> confirm({
-    required int orderId,
-    required int refundSeq,
-    required String method,
-    required String reference,
-    required int deviceId,
-    String? approvalCode,
-  }) async =>
-      _ok({'ok': true});
-}
-
-/// Refund frames 25–30: the real [PosRefundScreen], driven step by step.
-/// Frame 26 for a receipt paid by [method] -- for tests outside this file
-/// that need a non-card receipt without adding a golden frame.
-Future<void> pumpRefundMethodFrame(WidgetTester tester,
-        {required String method}) =>
-    _refundFrame(tester, step: 26, method: method);
-
-Future<void> _refundFrame(WidgetTester tester,
-    {required int step,
-    bool split = false,
-    bool backendData = false,
-    String method = 'card'}) async {
-  final session = PosRefundSession.instance;
-  session.reset();
-  addTearDown(session.reset);
-  session.order = PosReceiptDetail(
-    id: 27362,
-    placedAt: null,
-    customerName: 'Dylan',
-    table: null,
-    method: method,
-    subtotal: 19,
-    discount: 0,
-    total: 19,
-    orderStatus: 'delivered',
-    paymentStatus: 'paid',
-    lines: figmaTicket(),
-    // Frame 26 as Figma draws it, once the backend sends these (B5).
-    cardLast4: backendData ? '4242' : null,
-    storeCreditAvailable: backendData,
-  );
-  // Frames 29 / 30: one paid payment of a sale in progress, opened from its
-  // Refund pill — Payment 1 of frame 16 (cash, the two lattes).
-  session.splits = split
-      ? const [
-          PosRefundSplit(
-            id: 11,
-            seq: 1,
-            method: 'cash',
-            amount: 12,
-            itemGroup: true,
-            items: 'Oat Milk Matcha, Vanilla Matcha Latte',
-          ),
-        ]
-      : const [];
-  session.fromPayment = split;
-  SharedPreferences.setMockInitialValues({});
-  final prefs = await SharedPreferences.getInstance();
-  if (sl.isRegistered<PosRefundRepo>()) sl.unregister<PosRefundRepo>();
-  sl.registerSingleton<PosRefundRepo>(_FakeRefundRepo(DioClient(
-    'http://localhost',
-    null,
-    loggingInterceptor: LoggingInterceptor(),
-    sharedPreferences: prefs,
-  )));
-  addTearDown(() => sl.unregister<PosRefundRepo>());
-
-  await pumpPaymentApp(tester, (_) => const PosRefundScreen());
-  await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-  if (split) {
-    // Opens on frame 29 with the backend's quote.
-    await tester.pump();
-    if (step == 29) return;
-    await tester.tap(find.text('Refund € 12.00'));
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    return;
-  }
-
-  // The screen clears the flow on entry; pick as the frames show.
-  session.selectedItemIndices.value = {0};
-  session.reason.value = PosRefundReason.customerChanged;
-  await tester.pump();
-  if (step == 25) return;
-
-  // On a narrow window the panes stack into one scroll; bring each control
-  // into view before tapping it, as an operator would.
-  Future<void> tap(Finder f) async {
-    final Finder panes = find.descendant(
-        of: find.byType(PosPayThreePane), matching: find.byType(Scrollable));
-    if (f.evaluate().isEmpty && panes.evaluate().isNotEmpty) {
-      await tester.scrollUntilVisible(f, 200, scrollable: panes.first);
-    }
-    await tester.ensureVisible(f);
-    await tester.pump();
-    await tester.tap(f);
-  }
-
-  await tap(find.text('Continue to refund method'));
-  await tester.pump();
-  await tap(find.text('Original payment'));
-  await tester.pump();
-  if (step == 26) return;
-
-  await tap(find.textContaining('Confirm refund'));
-  await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 50));
-  if (step == 27) return;
-
-  await tap(find.text('Confirm Refund'));
-  await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 50));
-}
-
 /// A full-screen state: [card] alone on the page background, as the screen
 /// shows the waiting / declined cards (no back row) and the success dialogs
 /// (opaque page-coloured barrier).
@@ -872,8 +685,6 @@ Future<void> _splitFrame(
     payments: [
       for (int i = 0; i < paid.length; i++)
         PosSplitPayment(
-          // With an id (backend-needs B3) a paid row carries its Refund pill,
-          // as frames 09–12 draw it.
           id: 100 + i,
           seq: i + 1,
           paidWith: paid[i].$2,
@@ -907,7 +718,6 @@ Future<void> _splitFrame(
         selectedDenomination: denomination,
         fill: fill,
         customAmount: custom,
-        onRefund: (_) {},
       ),
     ),
     bar: PosPayPillBar(

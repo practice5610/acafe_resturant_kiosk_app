@@ -23,7 +23,6 @@ class PosPermission {
   static const String manageStaff = 'manage_staff';
   static const String accessReports = 'access_reports';
   static const String applyDiscounts = 'apply_discounts';
-  static const String processRefunds = 'process_refunds';
   static const String accessCashDrawer = 'access_cash_drawer';
   static const String viewOrders = 'view_orders';
 

@@ -44,7 +44,6 @@ class AppConstants {
   static const String kioskPaymentRecordUri = '/api/v1/kiosk/payment/record';
   static const String kioskPaymentReconcileUri =
       '/api/v1/kiosk/payment/reconcile';
-  static const String kioskPaymentRefundUri = '/api/v1/kiosk/payment/refund';
   // POS ⇄ Kiosk: into kiosk mode (staff permission), back to POS (staff PIN).
   static const String kioskDeviceModeKioskUri = '/api/v1/kiosk/device/mode/kiosk';
   static const String kioskDeviceModePosUri = '/api/v1/kiosk/device/mode/pos';
@@ -127,13 +126,6 @@ class AppConstants {
   // Receipt (Family 6) — send or print a receipt after any POS payment.
   static const String receiptSendUri =
       '/api/v1/customer/order/receipt/send';
-  // Refunds (Family 7) — two-step create → confirm lifecycle.
-  static const String refundCreateUri =
-      '/api/v1/customer/order/refund/create';
-  static const String refundConfirmUri =
-      '/api/v1/customer/order/refund/confirm';
-  static const String refundListUri =
-      '/api/v1/customer/order/refund/list';
   // Invoice (Family 4) — additive endpoints.
   static const String invoiceCreateUri =
       '/api/v1/customer/order/invoice/create';

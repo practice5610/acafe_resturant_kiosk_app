@@ -16,7 +16,6 @@ import 'package:acafe_customer/features/pos/domain/pos_receipt_change_method_rep
 import 'package:acafe_customer/features/pos/domain/pos_receipt_reopen_repo.dart';
 import 'package:acafe_customer/features/pos/domain/pos_receipt_save_changes_repo.dart';
 import 'package:acafe_customer/features/pos/domain/pos_receipt_send_repo.dart';
-import 'package:acafe_customer/features/pos/domain/pos_refund_repo.dart';
 import 'package:acafe_customer/features/pos/domain/pos_standalone_repo.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_order_repo.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_payment_service.dart';
@@ -82,7 +81,6 @@ Future<void> init() async {
   sl.registerLazySingleton(() => PosReceiptReopenRepo(dioClient: sl()));
   sl.registerLazySingleton(() => PosReceiptSaveChangesRepo(dioClient: sl()));
   sl.registerLazySingleton(() => PosReceiptSendRepo(dioClient: sl()));
-  sl.registerLazySingleton(() => PosRefundRepo(dioClient: sl()));
   sl.registerLazySingleton(() => KioskManagerRepo(dioClient: sl(), sharedPreferences: sl()));
   sl.registerLazySingleton(() => KioskDealRepo(dioClient: sl(), sharedPreferences: sl()));
   sl.registerLazySingleton(() => PosOrdersRepo(dioClient: sl()));

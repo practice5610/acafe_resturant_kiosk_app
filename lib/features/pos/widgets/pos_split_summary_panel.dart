@@ -24,15 +24,10 @@ class PosSplitPaidRowData {
   final String subtitle;
   final double amount;
 
-  /// Opens the refund of this one payment; null hides the Refund pill (the
-  /// payment cannot be refunded — see [PosSplitPaidRow.onRefund]).
-  final VoidCallback? onRefund;
-
   const PosSplitPaidRowData({
     required this.label,
     required this.subtitle,
     required this.amount,
-    this.onRefund,
   });
 }
 
@@ -143,7 +138,6 @@ class PosSplitSummaryPanel extends StatelessWidget {
     bool locked = false,
     bool fill = false,
     bool customAmount = false,
-    ValueChanged<PosSplitPayment>? onRefund,
   }) {
     return PosSplitSummaryPanel(
       key: key,
@@ -157,9 +151,6 @@ class PosSplitSummaryPanel extends StatelessWidget {
                 ? 'Card payment successful'
                 : 'Cash payment successful',
             amount: p.paidAmount,
-            onRefund: onRefund != null && p.refundable
-                ? () => onRefund(p)
-                : null,
           ),
       ],
       subtitle: customAmount
@@ -214,7 +205,6 @@ class PosSplitSummaryPanel extends StatelessWidget {
           label: p.label,
           subtitle: p.subtitle,
           amount: p.amount,
-          onRefund: p.onRefund,
         ),
       ],
       const SizedBox(height: gap),
@@ -489,24 +479,18 @@ class PosSplitSummaryHeader extends StatelessWidget {
 
 // ── Paid payment row (node 1915:9775) ─────────────────────────────────────
 
-/// One payment already taken: dial-pad well, "Payment N" over its status, the
-/// amount and, for a refundable payment, the Refund pill. 48 tall, pl-20 pr-8
-/// py-8, gap-10.
+/// One payment already taken: dial-pad well, "Payment N" over its status and
+/// the amount. 48 tall, pl-20 pr-8 py-8, gap-10.
 class PosSplitPaidRow extends StatelessWidget {
   final String label;
   final String subtitle;
   final double amount;
-
-  /// Starts the refund of this one payment. Null hides the pill — the row then
-  /// ends on the amount, as when a payment cannot be refunded.
-  final VoidCallback? onRefund;
 
   const PosSplitPaidRow({
     super.key,
     required this.label,
     required this.subtitle,
     required this.amount,
-    this.onRefund,
   });
 
   @override
@@ -556,60 +540,7 @@ class PosSplitPaidRow extends StatelessWidget {
             PosHomeSpec.formatPrice(amount, padZero: false),
             style: loewBold.copyWith(fontSize: 14, color: PosHomeSpec.ink),
           ),
-          if (onRefund != null) ...[
-            const SizedBox(width: 10),
-            _RefundPill(onTap: onRefund!),
-          ],
         ],
-      ),
-    );
-  }
-}
-
-/// `Actief` (node 1915:9783): black 85×24, r12, "Refund" Loew Bold 10
-/// `#F7F1DE`, centred.
-class _RefundPill extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const _RefundPill({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final BorderRadius radius =
-        BorderRadius.circular(PosPaymentSpec.v2RefundPillRadius);
-    return Semantics(
-      button: true,
-      label: 'Refund',
-      child: Material(
-        color: Colors.black,
-        borderRadius: radius,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: radius,
-          // Node 1915:9784: the label's box is 82 wide at x 2, top 5 — its
-          // centre sits at 43 of 85, and 5 from the top rather than centred.
-          child: SizedBox(
-            width: PosPaymentSpec.v2RefundPillWidth,
-            height: PosPaymentSpec.v2RefundPillHeight,
-            child: Padding(
-              padding: const EdgeInsets.only(
-                left: PosPaymentSpec.v2RefundPillLabelLeft,
-                top: PosPaymentSpec.v2RefundPillLabelTop,
-              ),
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: Text(
-                  'Refund',
-                  maxLines: 1,
-                  style: loewBold.copyWith(
-                    fontSize: PosPaymentSpec.v2RefundPillLabelSize,
-                    color: PosHomeSpec.pageBg, // #F7F1DE
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

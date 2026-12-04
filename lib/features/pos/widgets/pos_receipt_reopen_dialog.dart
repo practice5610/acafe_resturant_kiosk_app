@@ -111,7 +111,8 @@ class _ReopenDialogState extends State<_ReopenDialog> {
               const SizedBox(height: 16),
               Text(
                 'You can change add-ons, quantities and the customer name. '
-                'If the total changes, the difference is charged or refunded on the original payment method.',
+                'If the total goes up, the difference is charged on the original payment method. '
+                'The app never refunds: a manager refunds a lower total in the MagicPay portal.',
                 // 'Swiss721Light' was never a registered family, so this
                 // paragraph fell back to the platform face.
                 style: swiss721Light.copyWith(
