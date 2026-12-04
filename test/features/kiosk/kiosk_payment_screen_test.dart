@@ -210,22 +210,41 @@ void main() {
       expect(api.records, isEmpty);
     });
 
-    testWidgets('card-order-failed: plain "ask staff" text with the '
-        'reference, no Retry', (tester) async {
-      api.statusReplies.add(const MagicPayReply(
-          200, {'status': 'approved', 'transaction_id': 'tx-1'}));
-      debugKioskPlaceOrder = (amount, ref) async => const KioskPlaceResult(
-          success: false, message: '{"errors":[]}', code: 'card-order-failed');
+    testWidgets('card-order-failed for a while: keeps checking and asking, '
+        'then shows the order number; never "ask staff", never a charge',
+        (tester) async {
+      // Rule (2026-12-04): a charged card always gets an order. The kiosk
+      // waits for it -- however long the server needs -- and never sends
+      // the customer to staff.
+      api.statusReplies.addAll(const [
+        MagicPayReply(200, {'status': 'approved', 'transaction_id': 'tx-1'}),
+        MagicPayReply(200, {'status': 'approved', 'transaction_id': 'tx-1'}),
+        MagicPayReply(200, {'status': 'approved', 'transaction_id': 'tx-1'}),
+        MagicPayReply(200, {'status': 'approved', 'transaction_id': 'tx-1'}),
+        MagicPayReply(200, {'status': 'approved', 'transaction_id': 'tx-1'}),
+        MagicPayReply(200, {'status': 'approved', 'transaction_id': 'tx-1'}),
+        MagicPayReply(200, {'status': 'approved', 'transaction_id': 'tx-1'}),
+        MagicPayReply(200, {
+          'status': 'approved',
+          'transaction_id': 'tx-1',
+          'order_id': 100200
+        }),
+      ]);
+      final List<String?> refs = [];
+      debugKioskPlaceOrder = (amount, ref) async {
+        refs.add(ref);
+        return const KioskPlaceResult(
+            success: false, message: '{"errors":[]}', code: 'card-order-failed');
+      };
       await open(tester);
       await settle(tester);
 
-      expect(
-          find.textContaining('Your payment went through but the order '
-              'could not be made'),
-          findsOneWidget);
-      expect(find.textContaining('ref-1'), findsOneWidget);
-      expect(find.text('Retry'), findsNothing);
-      expect(find.textContaining('errors'), findsNothing);
+      expect((popped as KioskPlaceResult).orderId, '100200');
+      expect(refs.length, greaterThanOrEqualTo(2));
+      expect(refs.toSet(), {'tx-1'});
+      expect(api.starts, hasLength(1));
+      expect(find.textContaining('staff'), findsNothing);
+      expect(find.textContaining('could not be made'), findsNothing);
     });
   });
 

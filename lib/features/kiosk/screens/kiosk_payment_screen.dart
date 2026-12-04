@@ -42,6 +42,10 @@ enum _Phase {
 
   /// Paid; the order is being made (fallback path only).
   submitting,
+
+  /// Paid; order/place said card-order-failed: waiting for the server to
+  /// make the order (it always does). Never sends the customer to staff.
+  finishing,
   failed,
 
   /// A plain notice (the result of a payment resumed after a restart).
@@ -529,22 +533,14 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
         return;
       }
       if (placed.cardOrderFailed) {
-        // The server's own order and this order/place can cross: before
-        // telling the customer anything, ask whether the order exists now.
-        final int? made = await _orderMadeByServer();
+        // A charged card always gets an order: the server writes one even
+        // when the normal checks fail (and flags it for staff itself). Keep
+        // asking until it exists, then show its number. Never "ask staff",
+        // never a second charge.
+        final int made = await _waitForServerOrder(paymentRef);
         if (!mounted) return;
-        if (made != null) {
-          await _payment.forgetOpenReference();
-          _leave(KioskPlaceResult.placed(made));
-          return;
-        }
-        // The server could not make the order for this paid sale: staff.
-        _staffNeeded = true;
-        _errorMessage = _t(
-            'magicpay_order_failed_staff',
-            'Your payment went through but the order could not be made. '
-                'Please ask a member of staff.');
-        _showFailure();
+        await _payment.forgetOpenReference();
+        _leave(KioskPlaceResult.placed(made));
         return;
       }
       // The customer HAS paid. Retry re-submits the order with the same
@@ -567,6 +563,30 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
     // Paid and placed: hand the order to the confirm screen's Thank You path
     // even if recording failed -- the customer paid and gets their order.
     _leave(placed);
+  }
+
+  /// Paid, but order/place said card-order-failed (the server was busy or
+  /// its database failed). Shows "We're finishing your order" and asks again
+  /// -- payment/status for the order number, then order/place with the same
+  /// transaction id, which makes the order -- until there is one. The
+  /// reconcile job makes it on the server too. Returns the order id; when
+  /// the screen goes away first, returns 0 (nobody is listening then).
+  Future<int> _waitForServerOrder(String paymentRef) async {
+    if (mounted) setState(() => _phase = _Phase.finishing);
+    while (mounted) {
+      final int? made = await _orderMadeByServer();
+      if (made != null) return made;
+      if (!mounted) break;
+      await _payment.delay(const Duration(seconds: 5));
+      if (!mounted) break;
+      final KioskPlaceResult again =
+          await placeKioskOrder(context, amount: _amount, paymentRef: paymentRef);
+      final int? id = again.success
+          ? int.tryParse((again.orderId ?? '').replaceFirst('#', '').trim())
+          : null;
+      if (id != null && id > 0) return id;
+    }
+    return 0;
   }
 
   /// The order the server made for the approved sale, asked up to three
@@ -788,6 +808,9 @@ class _KioskPaymentScreenState extends State<KioskPaymentScreen> {
     switch (_phase) {
       case _Phase.submitting:
         title = _t('placing_your_order', 'Placing your order…');
+      case _Phase.finishing:
+        title = _t('magicpay_finishing_your_order',
+            'Your payment went through. We are finishing your order…');
       case _Phase.checking:
         title = _t('kiosk_checking_order', 'Checking your order…');
       case _Phase.verifying:
