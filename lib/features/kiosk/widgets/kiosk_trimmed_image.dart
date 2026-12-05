@@ -34,12 +34,23 @@ class KioskTrimmedImage extends StatefulWidget {
   final Widget? fallback;
   final FilterQuality filterQuality;
 
+  /// Optional. When set, a photo that is still downloading or being measured
+  /// shows [pending] in its box and then cross-fades/scales in over this
+  /// duration, instead of showing the untrimmed canvas first and jumping to the
+  /// trimmed size.
+  final Duration? reveal;
+
+  /// What fills the box until then. Only used with [reveal].
+  final Widget pending;
+
   const KioskTrimmedImage({
     super.key,
     required this.image,
     this.loading,
     this.fallback,
     this.filterQuality = FilterQuality.low,
+    this.reveal,
+    this.pending = const SizedBox.shrink(),
   });
 
   /// url → bounds (null = could not be read; use plain contain).
@@ -55,6 +66,17 @@ class _KioskTrimmedImageState extends State<KioskTrimmedImage> {
 
   bool get _known => KioskTrimmedImage._cache.containsKey(widget.image);
 
+  /// There is a file whose bounds can be read.
+  bool get _measurable =>
+      CustomImageWidget.showProductImages &&
+      widget.image.isNotEmpty &&
+      !CustomImageWidget.isDefaultImage(widget.image) &&
+      !widget.image.endsWith('/') &&
+      !widget.image.endsWith('/null');
+
+  /// [KioskTrimmedImage.pending] was shown, so the photo has to be revealed.
+  bool _waited = false;
+
   @override
   void initState() {
     super.initState();
@@ -66,6 +88,7 @@ class _KioskTrimmedImageState extends State<KioskTrimmedImage> {
     super.didUpdateWidget(old);
     if (old.image != widget.image) {
       _stop();
+      _waited = false;
       _resolve();
     }
   }
@@ -83,13 +106,7 @@ class _KioskTrimmedImageState extends State<KioskTrimmedImage> {
   }
 
   void _resolve() {
-    if (_known || !CustomImageWidget.showProductImages || widget.image.isEmpty)
-      return;
-    if (CustomImageWidget.isDefaultImage(widget.image) ||
-        widget.image.endsWith('/') ||
-        widget.image.endsWith('/null')) {
-      return;
-    }
+    if (_known || !_measurable) return;
     final String url = widget.image;
     final ImageStream stream =
         CustomImageWidget.provider(url).resolve(ImageConfiguration.empty);
@@ -160,6 +177,36 @@ class _KioskTrimmedImageState extends State<KioskTrimmedImage> {
 
   @override
   Widget build(BuildContext context) {
+    final Duration? reveal = widget.reveal;
+    if (reveal == null) return _photo();
+    if (!_known && _measurable) {
+      _waited = true;
+      return SizedBox.expand(child: widget.pending);
+    }
+    if (!_waited) return _photo();
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: reveal,
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: [
+          // Same slot either way, so the photo is never remounted.
+          t < 1
+              ? Opacity(opacity: 1 - t, child: widget.pending)
+              : const SizedBox.shrink(),
+          Opacity(
+            opacity: t,
+            child: Transform.scale(scale: 0.90 + 0.10 * t, child: child),
+          ),
+        ],
+      ),
+      child: _photo(),
+    );
+  }
+
+  Widget _photo() {
     if (!_known) {
       // Still measuring (or nothing to measure): the plain contained image,
       // which also owns the loading shimmer and the missing-file placeholder.

@@ -945,7 +945,8 @@ mixin _KioskCustomizeActions<T extends StatefulWidget> on State<T> {
     }
     final cartProvider = Provider.of<CartProvider>(context, listen: false);
     final int index = cartIndex ?? productProvider.cartIndex;
-    cartProvider.addToCart(built, index);
+    // No toast: the confirmation screen pushed below already says it.
+    cartProvider.addToCart(built, index, showMessage: false);
 
     // Confirmation beat, then back to the menu. pushReplacement swaps THIS
     // screen for the confirmation, so the stack stays [menu] -> [confirmation]
