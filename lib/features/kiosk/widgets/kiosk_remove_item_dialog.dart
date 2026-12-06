@@ -22,6 +22,10 @@ Future<bool> showKioskRemoveItemDialog(
   BuildContext context, {
   required String productName,
   String? imageUrl,
+  String? title,
+  String? body,
+  String? keepLabel,
+  String? confirmLabel,
 }) async {
   final bool? result = await showGeneralDialog<bool>(
     context: context,
@@ -37,7 +41,14 @@ Future<bool> showKioskRemoveItemDialog(
           ),
         ),
         Center(
-          child: _RemoveItemCard(productName: productName, imageUrl: imageUrl),
+          child: _RemoveItemCard(
+            productName: productName,
+            imageUrl: imageUrl,
+            title: title,
+            body: body,
+            keepLabel: keepLabel,
+            confirmLabel: confirmLabel,
+          ),
         ),
       ],
     ),
@@ -56,10 +67,39 @@ Future<bool> showKioskRemoveItemDialog(
   return result ?? false;
 }
 
+/// Asks before a customisation with changes on it is closed. Same card.
+Future<bool> showKioskDiscardChoicesDialog(
+  BuildContext context, {
+  required String productName,
+}) =>
+    showKioskRemoveItemDialog(
+      context,
+      productName: productName,
+      title: kioskTranslate(
+          context, 'kiosk_discard_choices_title', 'DISCARD CHOICES?'),
+      body: kioskTranslate(context, 'kiosk_discard_choices_body',
+          'All your choices for this item will be lost.'),
+      keepLabel: kioskTranslate(
+          context, 'kiosk_discard_choices_keep', 'KEEP EDITING'),
+      confirmLabel: kioskTranslate(
+          context, 'kiosk_discard_choices_confirm', 'DISCARD'),
+    );
+
 class _RemoveItemCard extends StatelessWidget {
   final String productName;
   final String? imageUrl;
-  const _RemoveItemCard({required this.productName, this.imageUrl});
+  final String? title;
+  final String? body;
+  final String? keepLabel;
+  final String? confirmLabel;
+  const _RemoveItemCard({
+    required this.productName,
+    this.imageUrl,
+    this.title,
+    this.body,
+    this.keepLabel,
+    this.confirmLabel,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +156,9 @@ class _RemoveItemCard extends StatelessWidget {
               ),
             SizedBox(height: 56 * s),
             Text(
-              kioskTranslate(context, 'kiosk_remove_item_title', 'REMOVE ITEM?'),
+              title ??
+                  kioskTranslate(
+                      context, 'kiosk_remove_item_title', 'REMOVE ITEM?'),
               textAlign: TextAlign.center,
               style: loewRegular700.copyWith(
                 fontSize: 44 * s,
@@ -138,8 +180,9 @@ class _RemoveItemCard extends StatelessWidget {
             ),
             SizedBox(height: 32 * s),
             Text(
-              kioskTranslate(context, 'kiosk_remove_item_body',
-                  'Are you sure you want to remove this item from your order?'),
+              body ??
+                  kioskTranslate(context, 'kiosk_remove_item_body',
+                      'Are you sure you want to remove this item from your order?'),
               textAlign: TextAlign.center,
               style: loewRegular.copyWith(
                 fontSize: 56 * s,
@@ -153,8 +196,9 @@ class _RemoveItemCard extends StatelessWidget {
                 Expanded(
                   child: _DialogButton(
                     s: s,
-                    label: kioskTranslate(
-                        context, 'kiosk_remove_item_keep', 'KEEP IT'),
+                    label: keepLabel ??
+                        kioskTranslate(
+                            context, 'kiosk_remove_item_keep', 'KEEP IT'),
                     filled: false,
                     onTap: () => Navigator.of(context).pop(false),
                   ),
@@ -163,8 +207,9 @@ class _RemoveItemCard extends StatelessWidget {
                 Expanded(
                   child: _DialogButton(
                     s: s,
-                    label: kioskTranslate(
-                        context, 'kiosk_remove_item_confirm', 'REMOVE'),
+                    label: confirmLabel ??
+                        kioskTranslate(
+                            context, 'kiosk_remove_item_confirm', 'REMOVE'),
                     filled: true,
                     onTap: () => Navigator.of(context).pop(true),
                   ),

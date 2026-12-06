@@ -8,45 +8,40 @@ import 'package:acafe_customer/features/kiosk/domain/kiosk_cart_totals.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_deal.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_product_image_helper.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_translate.dart';
+import 'package:acafe_customer/features/kiosk/landscape/landscape_menu_spec.dart';
+import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_deal_provider.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_order_line_card.dart';
+import 'package:acafe_customer/features/kiosk/widgets/kiosk_order_note_sheet.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
+import 'package:acafe_customer/features/kiosk/widgets/kiosk_trimmed_image.dart';
 import 'package:acafe_customer/features/splash/providers/splash_provider.dart';
 import 'package:acafe_customer/helper/price_converter_helper.dart';
-import 'package:acafe_customer/utill/images.dart';
 import 'package:acafe_customer/utill/styles.dart';
 
-/// Phase 5 Part C: "+" is NOT wired to anything — the only combo logic that
-/// exists in this app (`findKioskComboUpgrade` / `CartProvider.applyComboUpgrade`
-/// / `openKioskComboSheet`) is an UPGRADE that only fires when the cart
-/// already contains every product of a bundle; it cannot do "add this bundle
-/// outright," which is what the Figma card and this constant's name mean. Set
-/// to `false` before shipping to production unless that behaviour has been
-/// built and reviewed — see docs/landscape/02-status.md ("Combo "+" — pending
-/// decision") for the two proposed designs. `true` for now only so the card
-/// still matches Figma during development. A plain mutable top-level (not
-/// `const`) so a test can flip it and restore it — the value is still only
-/// ever meant to be set once, at build/deploy time, not toggled at runtime.
+/// Shows the COMBO DEAL block when the branch has an available bundle deal.
+/// A plain mutable top-level (not `const`) so a test can flip it and restore
+/// it — it is only ever meant to be set once, at build time.
 bool kLandscapeComboEnabled = true;
 
-const Color _kPanelBg = Color(0xFFFBF8EF);
-const Color _kPanelBorder = Color(0xFFDED8C6);
-const Color _kMutedText = Color(0xFF73736E);
+/// One panel text style. Figma's natural Loew line box is 1.2 em and it has no
+/// tracking, which Material's default text style would otherwise add.
+TextStyle _text(TextStyle base, double size, Color color) => base.copyWith(
+    fontSize: size, height: 1.2, letterSpacing: 0, color: color);
 
-/// B2 order panel (B-01 empty … B-03 item added). Always visible on the right
-/// of the landscape menu; it replaces the portrait cart screen.
+/// Order panel — Figma 2780:396. Always visible on the right of the landscape
+/// menu; it replaces the portrait cart screen. From the top: CANCEL ORDER and
+/// "MY ORDER / N items", the scrolling item list, the combo deal, then a fixed
+/// footer with the order note, TOTAL, ADD COUPON and CHECK OUT.
 ///
-/// Rows reuse the existing [KioskOrderLineCard] (compact) so the thumbnail,
-/// choices, EDIT and quantity stepper behave exactly as in portrait. Totals and
-/// the item count come from the shared cart/coupon helpers. The combo card and
-/// the coupon link are shown per the design; their actions are wired in Phase 4
-/// (see the TODOs). CHECK OUT uses the existing checkout flow (Phase 5).
+/// Totals and the item count come from the shared cart/coupon helpers, the note
+/// from the same editor the portrait cart uses.
 class LandscapeOrderPanel extends StatelessWidget {
   final double s;
   final VoidCallback onCheckout;
   final VoidCallback onCancelOrder;
   final VoidCallback onCoupon;
-  final VoidCallback onCombo;
+  final ValueChanged<KioskDeal> onCombo;
 
   /// Row index to outline green for ~2 s after it was just added (B-03).
   final int? highlightIndex;
@@ -64,48 +59,68 @@ class LandscapeOrderPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: _kPanelBg,
-        border: Border(left: BorderSide(color: _kPanelBorder, width: 2)),
+      decoration: BoxDecoration(
+        color: LandscapeMenuSpec.surface,
+        border: Border(
+            left: BorderSide(color: LandscapeMenuSpec.panelBorder, width: 2 * s)),
       ),
       child: Consumer2<CartProvider, CouponProvider>(
         builder: (context, cart, coupon, _) {
-          final List cartList = cart.cartList;
           final int count = kioskCartItemCount(cart.cartList);
           final bool hasItems = count > 0;
           final double total =
               kioskPayableTotal(cart.cartList, coupon.discount ?? 0);
 
-          return Padding(
-            padding: EdgeInsets.only(left: 26 * s, right: 30 * s),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(height: 36 * s),
-                _Header(
-                    s: s,
-                    count: count,
-                    hasItems: hasItems,
-                    onCancelOrder: onCancelOrder),
-                // Gap measured against the rendered tree so the divider's
-                // top lands at exactly 118 (Figma `Rectangle`, 2305:3860).
-                SizedBox(height: 16 * s),
-                Container(height: 1.5 * s, color: _kPanelBorder),
-                Expanded(
-                  child: hasItems
-                      ? _ItemList(
-                          s: s, count: cartList.length, highlight: highlightIndex)
-                      : _EmptyState(s: s),
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Header(
+                  s: s,
+                  count: count,
+                  hasItems: hasItems,
+                  onCancelOrder: onCancelOrder),
+              _Rule(s: s, color: LandscapeMenuSpec.panelBorder),
+              Expanded(
+                child: hasItems
+                    ? _ItemList(
+                        s: s,
+                        count: cart.cartList.length,
+                        highlight: highlightIndex)
+                    : _EmptyState(s: s),
+              ),
+              _ComboCard(s: s, onTap: onCombo),
+              _Rule(s: s, color: LandscapeMenuSpec.railBorder),
+              _NoteRow(s: s, enabled: hasItems, note: cart.orderNote),
+              _Rule(s: s, color: LandscapeMenuSpec.railBorder),
+              _TotalRow(s: s, total: total),
+              Padding(
+                padding: EdgeInsets.fromLTRB(26 * s, 0, 28 * s, 24 * s),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _PanelButton(
+                        s: s,
+                        label: kioskTranslate(
+                                context, 'add_coupon', 'Add coupon')
+                            .toUpperCase(),
+                        filled: false,
+                        onTap: hasItems ? onCoupon : null,
+                      ),
+                    ),
+                    SizedBox(width: 12 * s),
+                    Expanded(
+                      child: _PanelButton(
+                        s: s,
+                        label: kioskTranslate(
+                            context, 'landscape_check_out', 'CHECK OUT'),
+                        filled: true,
+                        onTap: hasItems ? onCheckout : null,
+                      ),
+                    ),
+                  ],
                 ),
-                _ComboCard(s: s, onTap: onCombo),
-                SizedBox(height: 18 * s),
-                _CouponLink(s: s, enabled: hasItems, onTap: onCoupon),
-                SizedBox(height: 12 * s),
-                _CheckoutButton(
-                    s: s, enabled: hasItems, total: total, onTap: onCheckout),
-                SizedBox(height: 28 * s),
-              ],
-            ),
+              ),
+            ],
           );
         },
       ),
@@ -113,6 +128,19 @@ class LandscapeOrderPanel extends StatelessWidget {
   }
 }
 
+/// 1.5-px separator across the panel.
+class _Rule extends StatelessWidget {
+  final double s;
+  final Color color;
+  const _Rule({required this.s, required this.color});
+
+  @override
+  Widget build(BuildContext context) =>
+      Container(height: 1.5 * s, color: color);
+}
+
+/// CANCEL ORDER (top 30) over "MY ORDER / N items" (top 60), 118 high. Both end
+/// at the same right edge; the title scales down when a translation is longer.
 class _Header extends StatelessWidget {
   final double s;
   final int count;
@@ -128,48 +156,60 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String itemsLabel = count == 1 ? '1 item' : '$count items';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          kioskTranslate(context, 'landscape_your_order', 'Your order'),
-          style: loewBold.copyWith(
-              fontSize: 24 * s, height: 1.0, color: const Color(0xFF0D0D0D)),
-        ),
-        // Title top is 36 (matches Figma); "items" label top must land at
-        // 78 — gap measured against the rendered tree to hit that exactly.
-        SizedBox(height: 18 * s),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: Text(
-                itemsLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: swiss721Light.copyWith(
-                    fontSize: 17 * s, color: const Color(0xFF0D0D0D)),
-              ),
-            ),
-            SizedBox(width: 12 * s),
-            if (hasItems)
-              KioskTap(
+    return SizedBox(
+      height: 118 * s,
+      child: Stack(
+        children: [
+          if (hasItems)
+            Positioned(
+              right: 34 * s,
+              top: 21.5 * s,
+              child: KioskTap(
                 onTap: onCancelOrder,
-                child: Text(
-                  kioskTranslate(
-                      context, 'landscape_cancel_order', 'Cancel order'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: loewBold.copyWith(
-                    fontSize: 15 * s,
-                    color: Colors.black,
-                    decoration: TextDecoration.underline,
+                // 10 px of touch area around the small label.
+                child: Padding(
+                  padding: EdgeInsets.all(10 * s),
+                  child: Text(
+                    kioskTranslate(
+                            context, 'landscape_cancel_order', 'Cancel order')
+                        .toUpperCase(),
+                    maxLines: 1,
+                    style:
+                        _text(loewBold, 13 * s, LandscapeMenuSpec.cancelText)
+                            .copyWith(
+                      letterSpacing: 0.52 * s,
+                      decoration: TextDecoration.underline,
+                      decorationColor: LandscapeMenuSpec.cancelText,
+                    ),
                   ),
                 ),
               ),
-          ],
-        ),
-      ],
+            ),
+          Positioned(
+            left: 26 * s,
+            right: 28 * s,
+            top: 60 * s,
+            height: 31.2 * s,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                children: [
+                  Text(
+                    kioskTranslate(context, 'my_order', 'My order')
+                        .toUpperCase(),
+                    style: _text(loewExtraBold, 26 * s, Colors.black),
+                  ),
+                  SizedBox(width: 8 * s),
+                  Text('/ ', style: _text(loewRegular, 26 * s, Colors.black)),
+                  Text(itemsLabel,
+                      style: _text(loewRegular, 26 * s, Colors.black)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -181,7 +221,7 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(top: 180 * s),
+      padding: EdgeInsets.only(top: 180 * s, left: 26 * s, right: 28 * s),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -189,7 +229,7 @@ class _EmptyState extends StatelessWidget {
             kioskTranslate(
                 context, 'landscape_order_empty_title', 'Your order is empty'),
             textAlign: TextAlign.center,
-            style: loewBold.copyWith(fontSize: 17 * s, color: Colors.black),
+            style: _text(loewExtraBold, 17 * s, Colors.black),
           ),
           SizedBox(height: 8 * s),
           Text(
@@ -197,7 +237,7 @@ class _EmptyState extends StatelessWidget {
                 'Tap a product to add it here.'),
             textAlign: TextAlign.center,
             style:
-                swiss721Light.copyWith(fontSize: 16 * s, color: _kMutedText),
+                _text(loewRegular, 14 * s, LandscapeMenuSpec.cancelText),
           ),
         ],
       ),
@@ -205,8 +245,8 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-/// Scrolling item list. Newest item is at the bottom (B-02); the combo card,
-/// coupon link and CHECK OUT stay fixed below it. Scrolls the newest line
+/// Scrolling item list. Newest item is at the bottom (B-02); the combo card
+/// and the footer stay fixed below it. Scrolls the newest line
 /// into view when [highlight] starts pointing at it (B-03) — never on a
 /// plain +/- tap, since the caller only ever sets [highlight] when the list
 /// actually grew (see `landscape_menu_screen.dart`'s `landscapeJustAddedIndex`).
@@ -249,9 +289,10 @@ class _ItemListState extends State<_ItemList> {
     final cart = Provider.of<CartProvider>(context, listen: false);
     return ListView.separated(
       controller: _controller,
-      padding: EdgeInsets.symmetric(vertical: 16 * widget.s),
+      padding: EdgeInsets.fromLTRB(
+          8 * widget.s, 16.5 * widget.s, 4 * widget.s, 12 * widget.s),
       itemCount: widget.count,
-      separatorBuilder: (_, __) => SizedBox(height: 12 * widget.s),
+      separatorBuilder: (_, __) => SizedBox(height: 8 * widget.s),
       itemBuilder: (context, index) {
         final line = cart.cartList[index];
         if (line == null) return const SizedBox.shrink();
@@ -266,20 +307,18 @@ class _ItemListState extends State<_ItemList> {
   }
 }
 
-/// MAKE IT A COMBO card. Figma shows a bundle's name, photo and price; that
-/// data only exists for an actual `product_bundle` deal, so there is nothing
-/// honest to show when the branch has none — the whole block (label + card)
-/// collapses rather than rendering an empty/fake card. The tap still opens
-/// the combo product steps in Phase 4; picking which deal to suggest here
-/// (today: the first available bundle) is a UX call for that phase too.
+/// COMBO DEAL card — Figma 2782:2552. Shows the first available
+/// `product_bundle` deal; with none there is nothing honest to show, so the
+/// whole block (label + card) collapses. Tapping it opens that deal's page.
 class _ComboCard extends StatelessWidget {
   final double s;
-  final VoidCallback onTap;
+  final ValueChanged<KioskDeal> onTap;
   const _ComboCard({required this.s, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     if (!kLandscapeComboEnabled) return const SizedBox.shrink();
+    final bool showImages = context.watch<KioskAuthProvider>().showImages;
     return Consumer<KioskDealProvider>(
       builder: (context, dealsProvider, _) {
         List<KioskDeal> deals = const <KioskDeal>[];
@@ -294,133 +333,219 @@ class _ComboCard extends StatelessWidget {
           }
         }
         if (bundle == null) return const SizedBox.shrink();
+        final KioskDeal deal = bundle;
 
-        final splash = Provider.of<SplashProvider>(context, listen: false);
-        final String image = KioskProductImageHelper.resolveUrl(
-          productImageBaseUrl:
-              splash.baseUrls?.dealImageUrl ?? splash.baseUrls?.productImageUrl,
-          filename: bundle.image,
-        );
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              kioskTranslate(
-                  context, 'landscape_make_it_a_combo', 'MAKE IT A COMBO'),
-              style: loewBold.copyWith(
-                  fontSize: 13 * s, color: _kMutedText, letterSpacing: 0.3),
-            ),
-            SizedBox(height: 10 * s),
-            KioskTap(
-              onTap: onTap,
-              child: Container(
-                height: 85 * s,
-                padding: EdgeInsets.symmetric(horizontal: 14 * s),
-                decoration: BoxDecoration(
-                  color: _kPanelBg,
-                  borderRadius: BorderRadius.circular(8 * s),
-                  border: Border.all(color: Colors.black.withValues(alpha: 0.25)),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        kioskTranslate(
-                            context, 'landscape_combo_meal', 'Combo meal'),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: loewBold.copyWith(
-                            fontSize: 15 * s, color: Colors.black, height: 1.1),
-                      ),
-                    ),
-                    SizedBox(width: 8 * s),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6 * s),
-                      child: CustomImageWidget(
-                        emptyWhenMissing: true,
-                        placeholder: Images.placeholderImage,
-                        image: image,
-                        width: 56 * s,
-                        height: 68 * s,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    SizedBox(width: 10 * s),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            bundle.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: loewBold.copyWith(
-                                fontSize: 13 * s, color: Colors.black, height: 1.2),
-                          ),
-                          SizedBox(height: 4 * s),
-                          Text(
-                            PriceConverterHelper.convertPrice(bundle.bundlePrice),
-                            style: swiss721Light.copyWith(
-                                fontSize: 12 * s, color: Colors.black),
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(width: 6 * s),
-                    Container(
-                      width: 26 * s,
-                      height: 26 * s,
-                      alignment: Alignment.center,
-                      decoration: const BoxDecoration(
-                          color: Colors.black, shape: BoxShape.circle),
-                      child: Text('+',
-                          style: loewMedium.copyWith(
-                              fontSize: 18 * s, color: _kPanelBg, height: 1.0)),
-                    ),
-                  ],
+        return Padding(
+          padding: EdgeInsets.fromLTRB(8 * s, 0, 4 * s, 13 * s),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: EdgeInsets.only(left: 4 * s),
+                child: Text(
+                  kioskTranslate(
+                      context, 'landscape_combo_deal', 'COMBO DEAL:'),
+                  style: _text(loewExtraBold, 14 * s, LandscapeMenuSpec.ink),
                 ),
               ),
-            ),
-          ],
+              SizedBox(height: 7 * s),
+              KioskTap(
+                onTap: () => onTap(deal),
+                child: Container(
+                  height: 88 * s,
+                  padding: EdgeInsets.only(right: 12 * s),
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12 * s),
+                    border: Border.all(
+                        color: LandscapeMenuSpec.itemBorder, width: 1 * s),
+                  ),
+                  child: Row(
+                    children: [
+                      if (showImages)
+                        SizedBox(
+                            width: 135 * s,
+                            child: _ComboPhotos(s: s, deal: deal)),
+                      SizedBox(width: 12 * s),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              deal.title.toUpperCase(),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: _text(loewExtraBold, 14 * s,
+                                  LandscapeMenuSpec.ink),
+                            ),
+                            SizedBox(height: 4 * s),
+                            Text(
+                              '${PriceConverterHelper.convertPrice(deal.bundlePrice)}'
+                              ' | ${kioskTranslate(context, 'landscape_combo', 'Combo')}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: _text(swiss721Light, 13 * s,
+                                  LandscapeMenuSpec.comboPrice),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(width: 12 * s),
+                      Container(
+                        width: 40 * s,
+                        height: 40 * s,
+                        alignment: Alignment.center,
+                        decoration: const BoxDecoration(
+                            color: LandscapeMenuSpec.ink,
+                            shape: BoxShape.circle),
+                        child: Text('+',
+                            style: _text(loewMedium, 24 * s, Colors.white)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
   }
 }
 
-class _CouponLink extends StatelessWidget {
+/// The bundle's first two products, overlapping as in Figma. The deal's own
+/// image is wide banner artwork, unreadable at this size, so it only stands in
+/// when no product has a photo.
+class _ComboPhotos extends StatelessWidget {
   final double s;
-  final bool enabled;
-  final VoidCallback onTap;
-  const _CouponLink({required this.s, required this.enabled, required this.onTap});
+  final KioskDeal deal;
+  const _ComboPhotos({required this.s, required this.deal});
 
   @override
   Widget build(BuildContext context) {
-    // TODO(phase4): open the coupon pop-up (kiosk_coupon_screen).
+    final baseUrls =
+        Provider.of<SplashProvider>(context, listen: false).baseUrls;
+    final List<String> photos = <String>{
+      for (final KioskDealItem item in deal.items)
+        KioskProductImageHelper.resolveUrl(
+          productImageBaseUrl: baseUrls?.productImageUrl,
+          filename: item.product.image,
+        ),
+    }
+        .where((url) => url.isNotEmpty && !CustomImageWidget.isDefaultImage(url))
+        .take(2)
+        .toList();
+
+    Widget photo(String url) =>
+        KioskTrimmedImage(image: url, filterQuality: FilterQuality.medium);
+
+    if (photos.length < 2) {
+      return Padding(
+        padding: EdgeInsets.all(8 * s),
+        child: photo(photos.isNotEmpty
+            ? photos.first
+            : KioskProductImageHelper.resolveUrl(
+                productImageBaseUrl:
+                    baseUrls?.dealImageUrl ?? baseUrls?.productImageUrl,
+                filename: deal.image,
+              )),
+      );
+    }
+    return Stack(
+      children: [
+        Positioned(
+          left: 12 * s,
+          top: 12 * s,
+          width: 64 * s,
+          height: 64 * s,
+          child: photo(photos[0]),
+        ),
+        Positioned(
+          left: 49 * s,
+          top: 28 * s,
+          width: 72 * s,
+          height: 56 * s,
+          child: photo(photos[1]),
+        ),
+      ],
+    );
+  }
+}
+
+/// "Add an order note" row (Figma 2780:447-449, 71.5 high between its rules).
+/// Opens the same editor the portrait cart and the landscape summary use; once
+/// a note exists the row shows it, with EDIT in place of the "+".
+class _NoteRow extends StatelessWidget {
+  final double s;
+  final bool enabled;
+  final String note;
+  const _NoteRow({required this.s, required this.enabled, required this.note});
+
+  @override
+  Widget build(BuildContext context) {
+    final bool hasNote = note.trim().isNotEmpty;
     return Opacity(
       opacity: enabled ? 1.0 : 0.3,
-      child: IgnorePointer(
-        ignoring: !enabled,
-        child: KioskTap(
-          onTap: onTap,
+      child: KioskTap(
+        onTap: enabled ? () => openKioskOrderNote(context) : null,
+        child: Container(
+          key: const Key('landscape-order-note'),
+          height: 71.5 * s,
+          color: Colors.transparent, // the whole row is tappable
+          padding: EdgeInsets.only(left: 26 * s, right: 34 * s),
           child: Row(
             children: [
-              Text(
-                kioskTranslate(
-                    context, 'landscape_have_a_coupon', 'Have a coupon?'),
-                style:
-                    swiss721Light.copyWith(fontSize: 15 * s, color: _kMutedText),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(top: 13.5 * s),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        hasNote
+                            ? kioskTranslate(
+                                context, 'order_note', 'Order note')
+                            : kioskTranslate(context, 'add_an_order_note',
+                                'Add an order note'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _text(loewExtraBold, 17 * s, Colors.black),
+                      ),
+                      SizedBox(height: 4.6 * s),
+                      Text(
+                        hasNote
+                            ? note.trim().replaceAll('\n', ' ')
+                            : kioskTranslate(
+                                context,
+                                'anything_we_should_know',
+                                'Anything we should know?'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        // legibility: Figma hint grey
+                        style: _text(
+                            loewRegular, 14 * s, LandscapeMenuSpec.noteHint),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              SizedBox(width: 6 * s),
-              Text(
-                kioskTranslate(context, 'landscape_enter_code', 'Enter code'),
-                style: loewBold.copyWith(
-                    fontSize: 15 * s,
-                    color: Colors.black,
-                    decoration: TextDecoration.underline),
-              ),
+              SizedBox(width: 8 * s),
+              if (hasNote)
+                Text(
+                  kioskTranslate(context, 'edit', 'EDIT').toUpperCase(),
+                  style: _text(loewBold, 12.5 * s, Colors.black),
+                )
+              else
+                Padding(
+                  // Figma's glyph sits 4 px above the row's centre.
+                  padding: EdgeInsets.only(bottom: 8 * s),
+                  child: Text('+',
+                      // legibility: Figma glyph grey
+                      style: _text(
+                          loewMedium, 32 * s, LandscapeMenuSpec.noteHint)),
+                ),
             ],
           ),
         ),
@@ -429,46 +554,78 @@ class _CouponLink extends StatelessWidget {
   }
 }
 
-class _CheckoutButton extends StatelessWidget {
+class _TotalRow extends StatelessWidget {
   final double s;
-  final bool enabled;
   final double total;
-  final VoidCallback onTap;
-  const _CheckoutButton({
+  const _TotalRow({required this.s, required this.total});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 73.5 * s,
+      padding: EdgeInsets.fromLTRB(26 * s, 15.5 * s, 28 * s, 19.6 * s),
+      child: Row(
+        children: [
+          Text(
+            kioskTranslate(context, 'total', 'Total').toUpperCase(),
+            style: _text(loewExtraBold, 32 * s, Colors.black),
+          ),
+          SizedBox(width: 12 * s),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                PriceConverterHelper.convertPrice(total),
+                style: _text(loewRegular, 32 * s, Colors.black),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// ADD COUPON (outlined) / CHECK OUT (filled), 141 x 64. A null [onTap] dims it.
+class _PanelButton extends StatelessWidget {
+  final double s;
+  final String label;
+  final bool filled;
+  final VoidCallback? onTap;
+  const _PanelButton({
     required this.s,
-    required this.enabled,
-    required this.total,
+    required this.label,
+    required this.filled,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    // TODO(phase5): swap to the dedicated landscape checkout path.
     return Opacity(
-      opacity: enabled ? 1.0 : 0.3,
-      child: Material(
-        color: const Color(0xFF0D0D0D),
-        borderRadius: BorderRadius.circular(10 * s),
-        clipBehavior: Clip.antiAlias,
-        child: KioskTap(
-          onTap: enabled ? onTap : null,
-          child: Container(
-            height: 64 * s,
-            padding: EdgeInsets.symmetric(horizontal: 22 * s),
-            alignment: Alignment.center,
-            child: Row(
-              children: [
-                Text(
-                  kioskTranslate(context, 'landscape_check_out', 'CHECK OUT'),
-                  style: loewBold.copyWith(fontSize: 17 * s, color: Colors.white),
-                ),
-                const Spacer(),
-                Text(
-                  PriceConverterHelper.convertPrice(total),
-                  style: swiss721Light.copyWith(
-                      fontSize: 17 * s, color: Colors.white),
-                ),
-              ],
+      opacity: onTap == null ? 0.3 : 1.0,
+      child: KioskTap(
+        onTap: onTap,
+        child: Container(
+          height: 64 * s,
+          alignment: Alignment.center,
+          padding: EdgeInsets.symmetric(horizontal: 6 * s),
+          decoration: BoxDecoration(
+            color: filled ? Colors.black : Colors.transparent,
+            borderRadius: BorderRadius.circular(8 * s),
+            border: Border.all(color: Colors.black, width: 1.5 * s),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            // Long translations wrap onto a second line before they shrink.
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: 126 * s),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: _text(loewExtraBold, 16 * s,
+                    filled ? Colors.white : Colors.black),
+              ),
             ),
           ),
         ),

@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:acafe_customer/helper/search_input.dart';
 import 'package:acafe_customer/common/responsive/kiosk_layout.dart';
 import 'package:acafe_customer/common/widgets/custom_image_widget.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
@@ -66,10 +67,11 @@ class SearchRecommendedWidget extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: Dimensions.paddingSizeSmall),
                         child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
 
-                          Text(
-                            searchProvider.historyList[index],
+                          Expanded(child: Text(
+                            echoSearchTerm(searchProvider.historyList[index]),
+                            maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: rubikSemiBold.copyWith(color: Theme.of(context).hintColor, fontSize: Dimensions.fontSizeSmall),
-                          ),
+                          )),
 
                           KioskTap(
                             onTap: () {

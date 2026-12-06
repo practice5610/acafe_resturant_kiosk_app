@@ -1,3 +1,4 @@
+import 'package:acafe_customer/helper/search_input.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_manager_provider.dart';
 import 'package:acafe_customer/features/pos/domain/pos_addons_settings_spec.dart';
 import 'package:acafe_customer/features/pos/domain/pos_settings_spec.dart';
@@ -106,7 +107,7 @@ class _PosAddonsSettingsPanelState extends State<PosAddonsSettingsPanel> {
                 loading: shape.loading,
                 query: _search.text.trim(),
                 emptyMessage: 'No add-ons in this branch catalogue yet.',
-                noMatchMessage: (String query) => 'Nothing matches “$query”.',
+                noMatchMessage: (String query) => 'Nothing matches “${echoSearchTerm(query)}”.',
                 rowBuilder: (context, id, showDivider) => _AddonRow(
                   key: ValueKey<int>(id),
                   addonId: id,

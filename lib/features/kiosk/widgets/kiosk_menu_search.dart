@@ -1,3 +1,4 @@
+import 'package:acafe_customer/helper/search_input.dart';
 import 'package:flutter/material.dart';
 import 'package:acafe_customer/common/widgets/custom_asset_image_widget.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_translate.dart';
@@ -239,6 +240,7 @@ class _KioskMenuSearchState extends State<KioskMenuSearch>
       cursorColor: KioskUI.dark,
       cursorWidth: kioskStroke(3, s),
       maxLines: 1,
+      inputFormatters: searchInputFormatters,
       style: loewMedium.copyWith(fontSize: 44 * s, color: KioskUI.dark),
       decoration: InputDecoration(
         isCollapsed: true,

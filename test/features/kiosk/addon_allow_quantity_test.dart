@@ -113,9 +113,10 @@ void main() {
     expect(badge('Strawberries', 1), findsOneWidget);
     await tapRightEdge(tester, 'Strawberries');
     expect(badge('Strawberries', 2), findsOneWidget);
-    // The body of a stepper tile does not deselect it.
+    // A second tap on the tile itself removes it, whatever the quantity.
     await tapName(tester, 'Strawberries');
-    expect(d.picks.addOnActiveList[0], isTrue);
+    expect(d.picks.addOnActiveList[0], isFalse);
+    expect(d.picks.addOnQtyList[0], 1);
 
     await tapName(tester, 'Nutella');
     expect(d.picks.addOnActiveList[1], isTrue);

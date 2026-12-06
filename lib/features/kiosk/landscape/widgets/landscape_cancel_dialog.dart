@@ -1,23 +1,33 @@
 import 'package:flutter/material.dart';
 
 import 'package:acafe_customer/features/kiosk/domain/kiosk_translate.dart';
-import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
-import 'package:acafe_customer/features/kiosk/widgets/kiosk_ui.dart';
+import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_popup.dart';
 import 'package:acafe_customer/utill/styles.dart';
 
+// B-04 "Cancel your order?" — card 640 x 246 at design scale: the shared
+// pop-up shell (`landscape_popup.dart`) with a two-button row at y 146
+// (544 wide, 60 high, gap 16) and 40 below it.
+const double _kButtonsTop = 146;
+const double _kBottomPadding = 40;
+const double _kButtonHeight = 60;
+const double _kButtonGap = 16;
+const double _kButtonRadius = 10;
+const double _kButtonFont = 16;
+
 /// B-04 "Cancel your order?" confirmation. Resolves `true` when the customer
-/// confirms (YES, CANCEL) and `false` when they keep ordering or dismiss.
+/// confirms (YES, CANCEL) and `false` when they keep ordering or dismiss
+/// (KEEP ORDERING, the close button, the scrim, or back).
 ///
-/// The caller clears the cart and returns to the start screen on `true`; the
+/// The caller wipes the order and returns to the start screen on `true`; the
 /// dialog itself owns no cart or navigation state, so it is pure and testable.
 Future<bool> showLandscapeCancelOrderDialog(
   BuildContext context, {
   required double s,
   int? itemCount,
 }) async {
-  final bool? result = await showDialog<bool>(
-    context: context,
-    barrierColor: Colors.black.withValues(alpha: 0.45),
+  final bool? result = await showLandscapePopup<bool>(
+    context,
+    label: 'Cancel your order?',
     builder: (context) => _LandscapeCancelDialog(s: s, itemCount: itemCount),
   );
   return result ?? false;
@@ -28,72 +38,61 @@ class _LandscapeCancelDialog extends StatelessWidget {
   final int? itemCount;
   const _LandscapeCancelDialog({required this.s, this.itemCount});
 
+  String _subtitle(BuildContext context) {
+    final int? count = itemCount;
+    if (count == null) {
+      return kioskTranslate(
+        context,
+        'landscape_cancel_order_body',
+        'All items will be removed and you go back to the start screen.',
+      );
+    }
+    if (count == 1) {
+      return kioskTranslate(
+        context,
+        'landscape_cancel_order_body_one',
+        'Your item will be removed and you go back to the start screen.',
+      );
+    }
+    return kioskTranslate(
+      context,
+      'landscape_cancel_order_body_count',
+      'All {count} items will be removed and you go back to the start screen.',
+    ).replaceAll('{count}', '$count');
+  }
+
   @override
   Widget build(BuildContext context) {
-    final String subtitle = itemCount != null
-        ? kioskTranslate(
-            context,
-            'landscape_cancel_order_body_count',
-            'All {count} items will be removed and you go back to the start screen.',
-          ).replaceAll('{count}', '$itemCount')
-        : kioskTranslate(
-            context,
-            'landscape_cancel_order_body',
-            'All items will be removed and you go back to the start screen.',
-          );
-
-    return Center(
-      child: Material(
-        color: KioskUI.card,
-        borderRadius: BorderRadius.circular(18 * s),
-        clipBehavior: Clip.antiAlias,
-        child: Container(
-          width: 560 * s,
-          padding: EdgeInsets.fromLTRB(40 * s, 40 * s, 40 * s, 32 * s),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                kioskTranslate(
-                    context, 'landscape_cancel_order_title', 'Cancel your order?'),
-                textAlign: TextAlign.center,
-                style: loewExtraBold.copyWith(
-                    fontSize: 28 * s, height: 1.1, color: Colors.black),
-              ),
-              SizedBox(height: 12 * s),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: swiss721Light.copyWith(
-                    fontSize: 16 * s, height: 1.3, color: const Color(0xFF73736E)),
-              ),
-              SizedBox(height: 28 * s),
-              Row(
-                children: [
-                  Expanded(
-                    child: _DialogButton(
-                      s: s,
-                      filled: false,
-                      label: kioskTranslate(
-                          context, 'landscape_cancel_order_confirm', 'YES, CANCEL'),
-                      onTap: () => Navigator.of(context).pop(true),
-                    ),
-                  ),
-                  SizedBox(width: 16 * s),
-                  Expanded(
-                    child: _DialogButton(
-                      s: s,
-                      filled: true,
-                      label: kioskTranslate(
-                          context, 'landscape_keep_ordering', 'KEEP ORDERING'),
-                      onTap: () => Navigator.of(context).pop(false),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+    return LandscapePopupCard(
+      s: s,
+      title: kioskTranslate(
+          context, 'landscape_cancel_order_title', 'Cancel your order?'),
+      subtitle: _subtitle(context),
+      bodyTop: _kButtonsTop,
+      bottomPadding: _kBottomPadding,
+      onClose: () => Navigator.of(context).pop(false),
+      child: Row(
+        children: [
+          Expanded(
+            child: _DialogButton(
+              s: s,
+              filled: false,
+              label: kioskTranslate(
+                  context, 'landscape_cancel_order_confirm', 'YES, CANCEL'),
+              onTap: () => Navigator.of(context).pop(true),
+            ),
           ),
-        ),
+          SizedBox(width: _kButtonGap * s),
+          Expanded(
+            child: _DialogButton(
+              s: s,
+              filled: true,
+              label: kioskTranslate(
+                  context, 'landscape_keep_ordering', 'KEEP ORDERING'),
+              onTap: () => Navigator.of(context).pop(false),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -113,24 +112,31 @@ class _DialogButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: filled ? Colors.black : Colors.transparent,
-      borderRadius: BorderRadius.circular(10 * s),
-      clipBehavior: Clip.antiAlias,
-      child: KioskTap(
-        onTap: onTap,
-        child: Container(
-          height: 60 * s,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10 * s),
-            border: Border.all(color: Colors.black, width: (1.5 * s).clamp(1.0, 3.0)),
+    return LandscapePressable(
+      onTap: onTap,
+      child: Container(
+        height: _kButtonHeight * s,
+        alignment: Alignment.center,
+        padding: EdgeInsets.symmetric(horizontal: 12 * s),
+        decoration: BoxDecoration(
+          color: filled ? LandscapePopupSpec.ink : LandscapePopupSpec.card,
+          borderRadius: BorderRadius.circular(_kButtonRadius * s),
+          border: Border.all(
+            color: LandscapePopupSpec.ink,
+            width: (2 * s).clamp(1.0, 3.0),
           ),
+        ),
+        // Longer translations shrink to fit rather than wrap or clip.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
           child: Text(
             label,
+            maxLines: 1,
             style: loewBold.copyWith(
-                fontSize: 17 * s,
-                color: filled ? Colors.white : Colors.black),
+              fontSize: _kButtonFont * s,
+              height: 1.1,
+              color: filled ? Colors.white : LandscapePopupSpec.ink,
+            ),
           ),
         ),
       ),

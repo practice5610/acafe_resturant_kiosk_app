@@ -15,6 +15,11 @@ import 'package:acafe_customer/features/coupon/providers/coupon_provider.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_deal.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_deal_repo.dart';
 import 'package:acafe_customer/features/kiosk/landscape/landscape_routes.dart';
+import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_category_rail.dart';
+import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_order_panel.dart';
+import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_product_card.dart';
+import 'package:acafe_customer/features/kiosk/widgets/kiosk_logout_button.dart';
+import 'package:acafe_customer/features/kiosk/widgets/kiosk_menu_search.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_auth_repo.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_deal_provider.dart';
@@ -25,7 +30,6 @@ import 'package:acafe_customer/main.dart' show navigatorKey;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:acafe_customer/features/kiosk/landscape/landscape_metrics.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -180,7 +184,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       // Order panel is present (empty order).
-      expect(find.text('Your order'), findsOneWidget);
+      expect(find.text('MY ORDER'), findsOneWidget);
       expect(find.text('Your order is empty'), findsOneWidget);
       // Products render in the grid.
       expect(find.text('Drink 0'), findsWidgets);
@@ -189,7 +193,7 @@ void main() {
     });
   });
 
-  testWidgets('logo is centred at the top of the cream sidebar at the 1366x1024 reference',
+  testWidgets('every block sits where Figma 2780:250 puts it at 1366x1024',
       (tester) async {
     tester.view.physicalSize = const Size(1366, 1024);
     tester.view.devicePixelRatio = 1.0;
@@ -199,16 +203,66 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    // Redesign: the logo moved from the header into the portrait-style
-    // sidebar (130 wide at the 1190x680 reference, scaled with the screen).
-    final double u = 1 / LandscapeMetrics.scaleFor(1190, 680);
-    final double sidebarWidth = 130 * u;
-    final Offset logoCenter = tester.getCenter(find.text('A/CAFÉ'));
-    expect(logoCenter.dx, closeTo(sidebarWidth / 2, 1));
-    expect(logoCenter.dy, lessThan(80));
+    void expectRect(Finder f, Rect want) {
+      final Rect got = tester.getRect(f);
+      expect(got.left, closeTo(want.left, 1), reason: 'left of $f');
+      expect(got.top, closeTo(want.top, 1), reason: 'top of $f');
+      expect(got.width, closeTo(want.width, 1), reason: 'width of $f');
+      expect(got.height, closeTo(want.height, 1), reason: 'height of $f');
+    }
+
+    expectRect(find.byKey(KioskLogoutButton.buttonKey),
+        const Rect.fromLTWH(40, 35, 170.2, 44.6));
+    expectRect(find.byType(KioskMenuSearch),
+        const Rect.fromLTWH(806.8, 33.1, 49.8, 49.8));
+    expectRect(find.byKey(const Key('landscape-header-rule')),
+        const Rect.fromLTWH(40, 115, 946, 2));
+    expectRect(find.byType(LandscapeCategoryRail),
+        const Rect.fromLTWH(18, 135, 150, 876));
+    expectRect(find.byType(LandscapeOrderPanel),
+        const Rect.fromLTWH(1016, 0, 350, 1024));
+    expect(tester.getTopLeft(find.text('MY ORDER')).dy, closeTo(60, 1));
+
+    // Three cards per row from the Figma left inset to 12 before the panel (x180..1004).
+    final cards = find.byType(LandscapeProductCard);
+    final Rect first = tester.getRect(cards.at(0));
+    final Rect third = tester.getRect(cards.at(2));
+    expect(first.left, closeTo(180, 1));
+    expect(first.top, closeTo(182, 1));
+    expect(first.width, closeTo(266.7, 1));
+    expect(third.top, first.top);
+    expect(third.right, closeTo(1004, 1));
+    expect(tester.getRect(cards.at(3)).left, closeTo(180, 1));
   });
 
-  testWidgets('header line sits under the header buttons; panel divider stays at Figma y118',
+  testWidgets('on a wider window the grid fills the space between rail and panel',
+      (tester) async {
+    tester.view.physicalSize = const Size(1920, 1024);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(await harness(tester));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // Height limits the scale to 1, so the rail and panel keep 150 and 350.
+    final Rect panel = tester.getRect(find.byType(LandscapeOrderPanel));
+    expect(panel.width, closeTo(350, 1));
+    expect(panel.right, closeTo(1920, 1));
+    expect(tester.getRect(find.byType(LandscapeCategoryRail)).width,
+        closeTo(150, 1));
+
+    // Three equal cards from the Figma left inset to 12 before the panel.
+    final cards = find.byType(LandscapeProductCard);
+    final Rect first = tester.getRect(cards.at(0));
+    final Rect third = tester.getRect(cards.at(2));
+    expect(first.left, closeTo(180, 1));
+    expect(third.right, closeTo(panel.left - 12, 1));
+    expect(first.width, closeTo((panel.left - 12 - 180 - 2 * 12) / 3, 1));
+    expect(third.width, closeTo(first.width, 0.5));
+  });
+
+  testWidgets('the logo opens the logout menu, then asks to confirm',
       (tester) async {
     tester.view.physicalSize = const Size(1366, 1024);
     tester.view.devicePixelRatio = 1.0;
@@ -218,20 +272,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    final headerLine = find.byWidgetPredicate((w) =>
-        w is Container && w.color == Colors.black && (w.constraints?.maxHeight ?? 0) == 2);
-    // Header no longer carries the logo, so its line sits right under the
-    // search/filter/language buttons (was y115 under the logo).
-    expect(tester.getTopLeft(headerLine).dy, inInclusiveRange(80, 100));
-
-    expect(tester.getTopLeft(find.text('Your order')).dy, closeTo(36, 1));
-    expect(tester.getTopLeft(find.text('0 items')).dy, closeTo(78, 1));
-
-    final panelLine = find.byWidgetPredicate((w) =>
-        w is Container &&
-        w.color == const Color(0xFFDED8C6) &&
-        (w.constraints?.maxHeight ?? 0) == 1.5);
-    expect(tester.getTopLeft(panelLine).dy, closeTo(118, 1));
+    expect(find.text('Logout'), findsNothing);
+    await tester.tap(find.byKey(KioskLogoutButton.buttonKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Logout'));
+    await tester.pumpAndSettle();
+    expect(find.text('Log out this device?'), findsOneWidget);
   });
 
   group('resize (Phase 3B P1 fix)', () {
@@ -246,7 +292,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.takeException(), isNull);
-      expect(find.text('Your order'), findsOneWidget); // landscape screen
+      expect(find.text('MY ORDER'), findsOneWidget); // landscape screen
 
       // A narrow, portrait-shaped width used to crash this screen: the panel
       // width's clamp(220, maxWidth*0.4) throws once maxWidth < 550 (lower >
@@ -256,14 +302,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.takeException(), isNull);
       expect(find.text('PORTRAIT PLACEHOLDER'), findsOneWidget);
-      expect(find.text('Your order'), findsNothing);
+      expect(find.text('MY ORDER'), findsNothing);
 
       // Back to landscape, still live (no lock to a stale decision).
       tester.view.physicalSize = const Size(1920, 1080);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.takeException(), isNull);
-      expect(find.text('Your order'), findsOneWidget);
+      expect(find.text('MY ORDER'), findsOneWidget);
       expect(find.text('PORTRAIT PLACEHOLDER'), findsNothing);
     });
 
@@ -320,7 +366,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       final cart = Provider.of<CartProvider>(
-          tester.element(find.text('Your order')),
+          tester.element(find.text('MY ORDER')),
           listen: false);
       cart.addToCart(
         CartModel(6.0, 6.0, const [], 0, 1, 0, const [],
@@ -363,7 +409,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      await tester.tap(find.text('+'));
+      await tester.tap(find.text('+').first); // the line's, not the note's
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
@@ -383,7 +429,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     final cart = Provider.of<CartProvider>(
-        tester.element(find.text('Your order')),
+        tester.element(find.text('MY ORDER')),
         listen: false);
     cart.addToCart(
       CartModel(6.0, 6.0, const [], 0, 1, 0, const [],

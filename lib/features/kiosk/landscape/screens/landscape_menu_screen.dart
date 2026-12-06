@@ -1,12 +1,16 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:acafe_customer/theme/text_legibility.dart';
+import 'package:acafe_customer/common/widgets/search_empty_state.dart';
+import 'package:acafe_customer/helper/search_input.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:acafe_customer/common/models/cart_model.dart';
+import 'package:acafe_customer/common/models/language_model.dart';
 import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:acafe_customer/common/responsive/kiosk_responsive.dart';
 import 'package:acafe_customer/common/widgets/custom_asset_image_widget.dart';
@@ -15,22 +19,31 @@ import 'package:acafe_customer/features/category/providers/category_provider.dar
 import 'package:acafe_customer/features/coupon/providers/coupon_provider.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_allergen.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_cart_totals.dart';
+import 'package:acafe_customer/features/kiosk/domain/kiosk_coupon_helper.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_deal.dart';
+import 'package:acafe_customer/features/kiosk/domain/kiosk_language_offering.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_menu_filter.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_translate.dart';
 import 'package:acafe_customer/features/kiosk/landscape/landscape_menu_logic.dart';
+import 'package:acafe_customer/features/kiosk/landscape/landscape_menu_spec.dart';
 import 'package:acafe_customer/features/kiosk/landscape/landscape_metrics.dart';
+import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_allergen_filter.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_cancel_dialog.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_category_rail.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_coupon_dialog.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_language_sheet.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_order_panel.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_product_card.dart';
+import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_scroll_top_fade.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_deal_provider.dart';
+import 'package:acafe_customer/features/kiosk/screens/kiosk_deal_detail_screen.dart'
+    show openKioskDealDetail;
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_deal_banner.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_filter_chip_style.dart';
+import 'package:acafe_customer/features/kiosk/widgets/kiosk_logout_button.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_menu_search.dart';
+import 'package:acafe_customer/features/kiosk/widgets/kiosk_staff_exit_trigger.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_equal_height_row.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_upsell_sheet.dart'
@@ -39,23 +52,23 @@ import 'package:acafe_customer/features/language/providers/localization_provider
 import 'package:acafe_customer/features/search/providers/search_provider.dart';
 import 'package:acafe_customer/helper/router_helper.dart';
 import 'package:acafe_customer/utill/app_constants.dart';
-import 'package:acafe_customer/utill/images.dart';
 import 'package:acafe_customer/utill/styles.dart';
 
-/// Merchandising filter pills (same labels/spelling as the portrait menu).
+/// Merchandising filter pills (same labels/spelling as the portrait menu;
+/// `normalizeKioskTag` maps the seeded "ceromonial" spelling too).
 const List<String> _kFilterPillLabels = [
   'POPULAR',
   'SIGNATURE',
   'SEASONAL',
   'SPECIALS',
   'PURE',
-  'CEROMONIAL',
+  'CEREMONIAL',
 ];
 
-const Color _kPageBg = Color(0xFFF7F1DE);
-
-/// Menu content background (portrait redesign).
-const Color _kContentBg = Color(0xFFF6F5F5);
+// The same vectors the Figma frame uses, shared with the portrait header.
+const String _kLogoSvg = 'assets/svg/kiosk_portrait_logo.svg';
+const String _kSearchSvg = 'assets/svg/kiosk_portrait_search.svg';
+const String _kFilterSvg = 'assets/svg/kiosk_portrait_filter.svg';
 
 /// B2 landscape menu (Option B): menu on the left, a persistent order panel on
 /// the right, no cart screen. Reuses the shared category/product/cart state and
@@ -175,15 +188,33 @@ class _LandscapeMenuScreenState extends State<LandscapeMenuScreen> {
     await category.selectKioskCategory('$id');
   }
 
+  /// B-04: YES, CANCEL ends this customer's visit — order, coupon, note,
+  /// name and email all go, and the kiosk returns to the start screen in its
+  /// default language. Anything else leaves everything as it was.
   Future<void> _onCancelOrder(double s) async {
     final cart = Provider.of<CartProvider>(context, listen: false);
     final coupon = Provider.of<CouponProvider>(context, listen: false);
+    final localization =
+        Provider.of<LocalizationProvider>(context, listen: false);
     final int count = kioskCartItemCount(cart.cartList);
     final bool confirmed =
         await showLandscapeCancelOrderDialog(context, s: s, itemCount: count);
     if (!confirmed || !mounted) return;
-    cart.clearCartList();
-    coupon.removeCouponData(true);
+    // Cart + order note, coupon, then the in-memory session (name, email,
+    // tip, allergen and upsell memory).
+    endKioskCustomerSession(context, cart: cart, coupon: coupon);
+    // Default language = English when this device offers it, otherwise the
+    // kiosk's usual fallback (never a hard-coded language).
+    final LanguageModel fallback = KioskLanguageOffering.selectionFor(
+      KioskLanguageOffering.forThisDevice(),
+      AppConstants.defaultLanguageCode,
+    );
+    if (fallback.languageCode != localization.locale.languageCode) {
+      await localization.setKioskLanguage(
+        Locale(fallback.languageCode!, fallback.countryCode),
+      );
+      if (!mounted) return;
+    }
     // Back to the existing start screen (SCOPE: B1 stays portrait for now).
     // Hitting a start path also releases the Phase-1 orientation latch.
     context.go(RouterHelper.kioskWelcomeScreen);
@@ -202,7 +233,7 @@ class _LandscapeMenuScreenState extends State<LandscapeMenuScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _kPageBg,
+      backgroundColor: LandscapeMenuSpec.page,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, c) {
@@ -215,7 +246,8 @@ class _LandscapeMenuScreenState extends State<LandscapeMenuScreen> {
             // a narrow (near-portrait) width during a resize.
             final double panelUpper = math.max(c.maxWidth * 0.4, 0.0);
             final double panelLower = math.min(220.0, panelUpper);
-            final double panelWidth = (430 * s).clamp(panelLower, panelUpper);
+            final double panelWidth = (LandscapeMenuSpec.panelWidth * s)
+                .clamp(panelLower, panelUpper);
             return Stack(
               children: [
                 Row(
@@ -229,8 +261,9 @@ class _LandscapeMenuScreenState extends State<LandscapeMenuScreen> {
                         onCheckout: () => openKioskCheckout(context),
                         onCancelOrder: () => _onCancelOrder(s),
                         onCoupon: () => _onCoupon(context),
-                        onCombo:
-                            () {}, // TODO: combo "+" (see docs/landscape/01-audit.md — no reusable "add this bundle outright" logic exists in portrait; stopped for sign-off)
+                        // The deal page the promo banner opens: the customer
+                        // picks each product's options and adds it there.
+                        onCombo: (deal) => openKioskDealDetail(context, deal),
                       ),
                     ),
                   ],
@@ -245,88 +278,104 @@ class _LandscapeMenuScreenState extends State<LandscapeMenuScreen> {
     );
   }
 
-  /// Redesign unit: 1.0 at the 1190×680 reference (sidebar 130, circle 60…).
-  static double _unit(double s) => s / LandscapeMetrics.scaleFor(1190, 680);
-
   Widget _menuArea(double s) {
-    final double u = _unit(s);
-    return Row(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Portrait-style cream sidebar: logo, categories, pinned logout.
-        LandscapeCategoryRail(u: u, onSelect: _onSelectCategory),
+        _Header(
+          s: s,
+          search: KioskMenuSearch(
+            // KioskMenuSearch sizes its glyphs/text against a 124 design-px
+            // circle; derive its scale from our diameter.
+            s: LandscapeMenuSpec.circle * s / 124,
+            diameter: LandscapeMenuSpec.circle * s,
+            expandedWidth: LandscapeMenuSpec.searchExpandedWidth * s,
+            ringStroke: LandscapeMenuSpec.ringStroke * s,
+            iconAsset: _kSearchSvg,
+            iconSize: LandscapeMenuSpec.searchIcon * s,
+            open: _searchOpen,
+            controller: _searchCtrl,
+            focusNode: _searchFocus,
+            onOpen: _openSearch,
+            onClose: _closeSearch,
+          ),
+        ),
         Expanded(
-          child: ColoredBox(
-            color: _kContentBg,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _Header(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.only(
+                    left: LandscapeMenuSpec.railLeft * s,
+                    bottom: LandscapeMenuSpec.railBottom * s),
+                child: LandscapeCategoryRail(s: s, onSelect: _onSelectCategory),
+              ),
+              Expanded(child: _gridColumn(s)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _gridColumn(double s) {
+    // The scroll area starts right at the rail so card shadows are not cut;
+    // the Figma inset to the first card is padding inside it.
+    final double left = (LandscapeMenuSpec.gridLeft -
+            LandscapeMenuSpec.railLeft -
+            LandscapeMenuSpec.railWidth) *
+        s;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(
+              left: left, right: LandscapeMenuSpec.headerRight * s),
+          child: _FilterPills(
+            s: s,
+            selected: _selectedTagPills,
+            onToggle: (label) => setState(() {
+              if (!_selectedTagPills.remove(label)) {
+                _selectedTagPills.add(label);
+              }
+            }),
+          ),
+        ),
+        Expanded(
+          child: Stack(
+            children: [
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _searchCtrl,
+                builder: (context, value, _) => _ProductGrid(
                   s: s,
-                  search: KioskMenuSearch(
-                    // KioskMenuSearch sizes its glyphs/text against a 124
-                    // design-px circle; derive its scale from our diameter.
-                    s: 49.79 * s / 124,
-                    diameter: 49.79 * s,
-                    expandedWidth: 340 * s,
-                    open: _searchOpen,
-                    controller: _searchCtrl,
-                    focusNode: _searchFocus,
-                    onOpen: _openSearch,
-                    onClose: _closeSearch,
-                  ),
+                  leftInset: left,
+                  tagFilters: _selectedTagPills,
+                  searchQuery: sanitizeSearchQuery(value.text),
                 ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(16 * u, 12 * u, 16 * u, 0),
-                  child: _FilterPills(
-                    s: s,
-                    selected: _selectedTagPills,
-                    onToggle: (label) => setState(() {
-                      if (!_selectedTagPills.remove(label)) {
-                        _selectedTagPills.add(label);
-                      }
-                    }),
-                  ),
-                ),
-                Expanded(
-                  child: Stack(
-                    children: [
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _searchCtrl,
-                        builder: (context, value, _) => _ProductGrid(
-                          s: s,
-                          u: u,
-                          tagFilters: _selectedTagPills,
-                          searchQuery: value.text.trim(),
-                        ),
+              ),
+              // Figma "Bottom fade": transparent -> page colour.
+              // Ignores pointer events so scroll/taps reach the grid.
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: LandscapeMenuSpec.fadeHeight * s,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          LandscapeMenuSpec.page.withValues(alpha: 0),
+                          LandscapeMenuSpec.page,
+                        ],
                       ),
-                      // Figma "Bottom fade": transparent -> content bg.
-                      // Ignores pointer events so scroll/taps reach the grid.
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        height: 60 * u,
-                        child: IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  _kContentBg.withValues(alpha: 0),
-                                  _kContentBg,
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ],
@@ -334,10 +383,9 @@ class _LandscapeMenuScreenState extends State<LandscapeMenuScreen> {
   }
 }
 
-/// Header metrics are Figma B-01 values (canvas-relative, scaled by [s]):
-/// logo left 40/top 35 (170.2 x 44.625), icon circles 49.6-49.8 wide with a
-/// 15px gap, header line left 40/top 115/width 946 — the header spans
-/// x40→x986 while the menu content below spans x180→x966.
+/// Header band (0..135 in Figma): A/CAFÉ wordmark left, search / filter /
+/// language circles right, a black rule under both. Placed by absolute Figma
+/// positions; the search circle really does sit 1.6 px lower than the others.
 class _Header extends StatelessWidget {
   final double s;
   final Widget search;
@@ -345,90 +393,117 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(24 * s, 24 * s, 30 * s, 0),
-      child: Column(
+    return SizedBox(
+      height: LandscapeMenuSpec.bodyTop * s,
+      child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // The A/CAFÉ logo (and its staff-exit triple tap) moved into
-              // the sidebar.
-              const Spacer(),
-              // Same assets the portrait header uses (kiosk_menu_screen.dart
-              // _CircleIconButton / _LanguageFlagButton) — the SVGs already
-              // bake in their own circle + glyph, so no separate border here.
-              // Figma gives the search circle a slight top offset (33.1)
-              // against filter/language (31.5) — reproduced exactly.
-              Padding(
-                padding: EdgeInsets.only(top: 1.6 * s),
-                child: search,
-              ),
-              SizedBox(width: 15.01 * s),
-              _HeaderIconButton(
-                  s: s,
-                  size: 49.79,
-                  assetPath: Images.filterSvg,
-                  onTap: () => openKioskMenuFilterSheet(context)),
-              SizedBox(width: 15.01 * s),
-              _HeaderLanguageFlag(s: s, size: 49.6),
-            ],
+          Positioned(
+            left: LandscapeMenuSpec.logoLeft * s,
+            top: LandscapeMenuSpec.logoTop * s,
+            child: _LogoTrigger(s: s),
           ),
-          // Measured against the rendered tree (not guessed): logo top 28,
-          // header line top must land at 115 — gap tuned to hit that exactly
-          // at the 1366x1024 reference (TextPainter-free: font ascent/descent
-          // vary by platform, so this is corrected empirically against the
-          // test, not derived from a formula).
-          SizedBox(height: 18 * s),
-          Container(height: 2 * s, color: Colors.black),
+          Positioned(
+            right: LandscapeMenuSpec.filterRight * s,
+            top: LandscapeMenuSpec.circleTop * s,
+            child: _RingButton(
+              diameter: LandscapeMenuSpec.circle * s,
+              stroke: LandscapeMenuSpec.ringStroke * s,
+              // The landscape menu has ONE filter: allergens (Figma
+              // 2780:5413). No sort / price / tag sheet here.
+              onTap: () => showLandscapeAllergenFilter(context, s: s),
+              child: CustomAssetImageWidget(
+                _kFilterSvg,
+                width: LandscapeMenuSpec.filterIcon * s,
+                height: LandscapeMenuSpec.filterIcon * s,
+              ),
+            ),
+          ),
+          Positioned(
+            right: LandscapeMenuSpec.headerRight * s,
+            top: LandscapeMenuSpec.circleTop * s,
+            child: _HeaderLanguageFlag(s: s),
+          ),
+          Positioned(
+            right: LandscapeMenuSpec.searchRight * s,
+            top: LandscapeMenuSpec.searchTop * s,
+            child: search,
+          ),
+          Positioned(
+            key: const Key('landscape-header-rule'),
+            left: LandscapeMenuSpec.logoLeft * s,
+            right: LandscapeMenuSpec.headerRight * s,
+            top: LandscapeMenuSpec.ruleTop * s,
+            height: LandscapeMenuSpec.ruleHeight * s,
+            child: const ColoredBox(color: Colors.black),
+          ),
         ],
       ),
     );
   }
 }
 
-/// Search / filter header buttons — the exact same SVG assets as the portrait
-/// header's `_CircleIconButton` (kiosk_menu_screen.dart). Those assets already
-/// draw their own circle + glyph, so unlike the earlier Material-icon version
-/// this needs no separate border.
-class _HeaderIconButton extends StatelessWidget {
+/// The wordmark carries the staff controls, as on the portrait menu: on a POS
+/// till serving as a kiosk it is the triple-tap way back to POS; everywhere
+/// else a tap opens the unchanged logout dropdown + confirmation.
+class _LogoTrigger extends StatelessWidget {
   final double s;
-  final double size;
-  final String assetPath;
+  const _LogoTrigger({required this.s});
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget logo = CustomAssetImageWidget(
+      _kLogoSvg,
+      width: LandscapeMenuSpec.logoWidth * s,
+      height: LandscapeMenuSpec.logoHeight * s,
+    );
+    final bool kioskMode =
+        context.select<KioskAuthProvider, bool>((a) => a.kioskModeActive);
+    return kioskMode
+        ? KioskStaffExitTrigger(child: logo)
+        : KioskLogoutButton(child: logo);
+  }
+}
+
+/// Clear circle with a black ring drawn outside its [diameter].
+class _RingButton extends StatelessWidget {
+  final double diameter;
+  final double stroke;
   final VoidCallback onTap;
-  const _HeaderIconButton({
-    required this.s,
-    required this.size,
-    required this.assetPath,
+  final Widget child;
+  const _RingButton({
+    required this.diameter,
+    required this.stroke,
     required this.onTap,
+    required this.child,
   });
 
   @override
   Widget build(BuildContext context) {
-    final double px = size * s;
     return KioskTap(
       onTap: onTap,
-      child: SizedBox(
-        width: px,
-        height: px,
-        child: CustomAssetImageWidget(
-          assetPath,
-          width: px,
-          height: px,
-          fit: BoxFit.contain,
+      child: Container(
+        width: diameter,
+        height: diameter,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: Colors.black,
+            width: stroke,
+            strokeAlign: BorderSide.strokeAlignOutside,
+          ),
         ),
+        child: child,
       ),
     );
   }
 }
 
-/// The selected language's flag, matching the portrait header's
-/// `_LanguageFlagButton` — a plain flag image (not pre-bordered like the
-/// search/filter SVGs), clipped into a circle with the same black ring.
+/// The selected language's flag, clipped into a ringed circle.
 class _HeaderLanguageFlag extends StatelessWidget {
   final double s;
-  final double size;
-  const _HeaderLanguageFlag({required this.s, required this.size});
+  const _HeaderLanguageFlag({required this.s});
 
   @override
   Widget build(BuildContext context) {
@@ -438,33 +513,26 @@ class _HeaderLanguageFlag extends StatelessWidget {
       (l) => l.languageCode == code,
       orElse: () => AppConstants.languages.first,
     );
-    final double px = size * s;
-    return SizedBox(
-      width: px,
-      height: px,
-      child: Material(
-        color: Colors.transparent,
-        shape: CircleBorder(
-          side:
-              BorderSide(color: Colors.black, width: (1.6 * s).clamp(1.0, 3.0)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        elevation: 0,
-        child: KioskTap(
-          onTap: () => showLandscapeLanguageSheet(context, s: s),
-          child: Image.asset(
-            language.imageUrl!,
-            width: px,
-            height: px,
-            fit: BoxFit.cover,
-            filterQuality: FilterQuality.high,
-          ),
+    final double px = LandscapeMenuSpec.flag * s;
+    return _RingButton(
+      diameter: px,
+      stroke: LandscapeMenuSpec.flagStroke * s,
+      onTap: () => showLandscapeLanguageSheet(context, s: s),
+      child: ClipOval(
+        child: Image.asset(
+          language.imageUrl!,
+          width: px,
+          height: px,
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.high,
         ),
       ),
     );
   }
 }
 
+/// One row, as in Figma; it scales down just enough to stay on one line when
+/// the window leaves less room than the labels need.
 class _FilterPills extends StatelessWidget {
   final double s;
   final Set<String> selected;
@@ -474,30 +542,38 @@ class _FilterPills extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double gap = KioskFilterChipStyle.gap(14 * s);
-    return Wrap(
-      spacing: gap,
-      runSpacing: gap,
-      children: [
-        for (final label in _kFilterPillLabels)
-          _Pill(
-            s: s,
-            label: label,
-            selected: selected.contains(label),
-            onTap: () => onToggle(label),
-          ),
-      ],
+    const double font = KioskFilterChipStyle.refFont;
+    return SizedBox(
+      height: KioskFilterChipStyle.height(font * s),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (int i = 0; i < _kFilterPillLabels.length; i++) ...[
+              if (i > 0) SizedBox(width: KioskFilterChipStyle.gap(font * s)),
+              _Pill(
+                fontSize: font * s,
+                label: _kFilterPillLabels[i],
+                selected: selected.contains(_kFilterPillLabels[i]),
+                onTap: () => onToggle(_kFilterPillLabels[i]),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
 
 class _Pill extends StatelessWidget {
-  final double s;
+  final double fontSize;
   final String label;
   final bool selected;
   final VoidCallback onTap;
   const _Pill(
-      {required this.s,
+      {required this.fontSize,
       required this.label,
       required this.selected,
       required this.onTap});
@@ -507,14 +583,17 @@ class _Pill extends StatelessWidget {
     return KioskTap(
       onTap: onTap,
       child: Container(
-        padding: KioskFilterChipStyle.padding(14 * s),
+        height: KioskFilterChipStyle.height(fontSize),
+        alignment: Alignment.center,
+        padding: KioskFilterChipStyle.padding(fontSize),
         decoration: KioskFilterChipStyle.decoration(
-            selected: selected, fontSize: 14 * s),
+            selected: selected, fontSize: fontSize),
         child: Text(
           label,
           style: loewMedium.copyWith(
-              fontSize: 14 * s,
+              fontSize: fontSize,
               height: 1.0,
+              letterSpacing: 0,
               color: KioskFilterChipStyle.textColor(selected)),
         ),
       ),
@@ -524,15 +603,15 @@ class _Pill extends StatelessWidget {
 
 /// Reuses the exact portrait data derivation: the selected category's products
 /// run through the shared tag and allergen filters, with the promo banner
-/// inserted after the first two rows.
+/// inserted after the first row (Figma 2780:389).
 class _ProductGrid extends StatelessWidget {
   final double s;
-  final double u;
+  final double leftInset;
   final Set<String> tagFilters;
   final String searchQuery;
   const _ProductGrid(
       {required this.s,
-      required this.u,
+      required this.leftInset,
       required this.tagFilters,
       this.searchQuery = ''});
 
@@ -568,11 +647,20 @@ class _ProductGrid extends StatelessWidget {
             return const Center(child: CircularProgressIndicator());
           }
           if (products.isEmpty) {
+            if (searching) {
+              return SearchEmptyState(
+                message:
+                    '${kioskTranslate(context, 'no_search_results', 'No products found for')} \u201C${echoSearchTerm(searchQuery)}\u201D',
+                style:
+                    loewBold.copyWith(fontSize: 18 * s, color: TextTones.hint),
+                iconSize: 56 * s,
+                gap: 12 * s,
+                padding: 16 * s,
+              );
+            }
             return Center(
               child: Text(
-                searching
-                    ? '${kioskTranslate(context, 'no_search_results', 'No products found for')} "$searchQuery"'
-                    : kioskTranslate(context, 'no_items', 'No items'),
+                kioskTranslate(context, 'no_items', 'No items'),
                 style:
                     loewBold.copyWith(fontSize: 18 * s, color: Colors.black54),
               ),
@@ -587,15 +675,15 @@ class _ProductGrid extends StatelessWidget {
   Widget _grid(BuildContext context, List<Product> products, bool showImages) {
     return LayoutBuilder(
       builder: (context, c) {
-        // Grid: 16 padding, 16 gaps (redesign), scaled with the screen.
-        final double pad = 16 * u;
-        final double gap = 16 * u;
+        final double right = LandscapeMenuSpec.gridRight * s;
+        final double gap = LandscapeMenuSpec.gridGap * s;
+        final EdgeInsets inset = EdgeInsets.only(left: leftInset, right: right);
         // Columns: UNCHANGED logic — landscape is pinned to 3 per row through
         // the shared factory's min/max (no per-device setting exists for
         // landscape; see git history for the Figma B-01 reasoning).
         const int kColumns = 3;
         final geo = KioskProductGridGeometry.resolve(
-          areaWidth: math.max(c.maxWidth - pad * 2, 1.0),
+          areaWidth: math.max(c.maxWidth - inset.horizontal, 1.0),
           gap: gap,
           landscape: true,
           showImages: showImages,
@@ -605,8 +693,7 @@ class _ProductGrid extends StatelessWidget {
         final int columns = geo.columns;
         final double tileWidth = math.max(geo.tileWidth, 1.0);
 
-        final int firstCount =
-            products.length >= columns * 2 ? columns * 2 : products.length;
+        final int firstCount = math.min(columns, products.length);
         final List<Product> rest = products.sublist(firstCount);
 
         // Rows of equal-height, content-sized cards (portrait grid): each row
@@ -648,26 +735,43 @@ class _ProductGrid extends StatelessWidget {
             final int splitAt = showPromo ? firstCount : products.length;
             final List<Product> tail = showPromo ? rest : const <Product>[];
 
-            return CustomScrollView(
-              slivers: [
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(pad, pad, pad, 0),
-                  sliver: rows(products.sublist(0, splitAt)),
-                ),
-                if (showPromo)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(pad, gap, pad, 0),
-                      child: KioskDealPromoBanner(s: s, deals: deals),
-                    ),
-                  ),
-                if (tail.isNotEmpty)
+            // The gap above the first row scrolls away with it, so without
+            // this the cards are cut flush against the filter pills. Keeps
+            // that gap clear and dissolves the cards into the page instead;
+            // invisible at rest, mirrors the bottom fade.
+            return LandscapeScrollTopFade(
+              color: LandscapeMenuSpec.page,
+              solidHeight: LandscapeMenuSpec.pillsToGrid * s,
+              fadeHeight: LandscapeMenuSpec.topFadeHeight * s,
+              child: CustomScrollView(
+                slivers: [
                   SliverPadding(
-                    padding: EdgeInsets.fromLTRB(pad, gap, pad, 0),
-                    sliver: rows(tail),
+                    padding:
+                        inset.copyWith(top: LandscapeMenuSpec.pillsToGrid * s),
+                    sliver: rows(products.sublist(0, splitAt)),
                   ),
-                SliverToBoxAdapter(child: SizedBox(height: 60 * u)),
-              ],
+                  if (showPromo)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: inset.copyWith(top: gap),
+                        child: KioskDealPromoBanner(
+                          s: s,
+                          deals: deals,
+                          radius: LandscapeMenuSpec.bannerRadius * s,
+                        ),
+                      ),
+                    ),
+                  if (tail.isNotEmpty)
+                    SliverPadding(
+                      padding: inset.copyWith(top: gap),
+                      sliver: rows(tail),
+                    ),
+                  // Room for the last row to scroll clear of the bottom fade.
+                  SliverToBoxAdapter(
+                      child:
+                          SizedBox(height: LandscapeMenuSpec.fadeHeight * s)),
+                ],
+              ),
             );
           },
         );
@@ -680,7 +784,7 @@ class _ProductGrid extends StatelessWidget {
 /// menu, shown for 3 s above the grid.
 /// Figma B-03 toast (`2305:4353`): bg #0D0D0D, pill radius 40, 26/16 padding,
 /// 12 gap, a 26px circle asset + one line of text. Centered on the MENU
-/// PANE only (x180..966 at the 1366 reference, center ≈573) — [panelWidth]
+/// PANE only (x180..1004 at the 1366 reference, center ≈592) — [panelWidth]
 /// is subtracted from the right edge so it never centers across the order
 /// panel too. `IgnorePointer` so it never blocks a tap on the grid beneath it.
 class _ToastBar extends StatelessWidget {
@@ -692,14 +796,10 @@ class _ToastBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Centered on the grid's own content region (x180..966 at the 1366
-    // reference — the category rail and panel paddings are excluded), not
-    // the whole left Expanded area, matching how `_menuArea` insets its row:
-    // Padding(20) -> rail(140) -> gap(20) -> content -> Padding(24).
+    // Centered on the grid column, not the whole left area or the screen.
     return Positioned(
-      left: LandscapeCategoryRail.widthFor(
-          s / LandscapeMetrics.scaleFor(1190, 680)),
-      right: panelWidth,
+      left: LandscapeMenuSpec.gridLeft * s,
+      right: panelWidth + LandscapeMenuSpec.gridRight * s,
       bottom: 16 * s,
       child: IgnorePointer(
         child: Center(

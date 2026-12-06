@@ -86,7 +86,7 @@ Future<Widget> _harness(
   required VoidCallback onCheckout,
   required VoidCallback onCancelOrder,
   VoidCallback? onCoupon,
-  VoidCallback? onCombo,
+  ValueChanged<KioskDeal>? onCombo,
   List<KioskDeal> deals = const [],
   int? highlightIndex,
 }) async {
@@ -130,7 +130,7 @@ Future<Widget> _harness(
               onCheckout: onCheckout,
               onCancelOrder: onCancelOrder,
               onCoupon: onCoupon ?? () {},
-              onCombo: onCombo ?? () {},
+              onCombo: onCombo ?? (_) {},
               highlightIndex: highlightIndex,
             ),
           ),
@@ -152,7 +152,7 @@ void main() {
 
       expect(find.text('Your order is empty'), findsOneWidget);
       expect(find.text('0 items'), findsOneWidget);
-      expect(find.textContaining('Cancel order'), findsNothing);
+      expect(find.text('CANCEL ORDER'), findsNothing);
     });
 
     testWidgets('CHECK OUT does nothing when the order is empty',
@@ -182,7 +182,7 @@ void main() {
       expect(find.text('Iced Strawberry Latte'), findsOneWidget);
       expect(find.text('Iced Mango Matcha'), findsOneWidget);
       expect(find.text('Your order is empty'), findsNothing);
-      expect(find.textContaining('Cancel order'), findsOneWidget);
+      expect(find.text('CANCEL ORDER'), findsOneWidget);
     });
 
     testWidgets('8+ lines scroll, and the newest (highlighted) line is scrolled into view',
@@ -235,7 +235,7 @@ void main() {
           onCancelOrder: () => cancelled = true));
       await tester.pump();
 
-      await tester.tap(find.textContaining('Cancel order'));
+      await tester.tap(find.text('CANCEL ORDER'));
       await tester.pump();
       expect(cancelled, isTrue);
     });
@@ -264,8 +264,107 @@ void main() {
       await tester.pump();
 
       expect(find.textContaining('COMBO'), findsWidgets);
-      expect(find.text('Strawberry Matcha Meal'), findsOneWidget);
-      expect(find.text('Enter code'), findsOneWidget);
+      expect(find.text('STRAWBERRY MATCHA MEAL'), findsOneWidget);
+      expect(find.text('ADD COUPON'), findsOneWidget);
+    });
+
+    testWidgets('top to bottom: count, items, combo, note, total, buttons',
+        (tester) async {
+      await tester.pumpWidget(await _harness(
+        tester,
+        lines: [_line('Latte', 6), _line('Mocha', 7)],
+        onCheckout: () {},
+        onCancelOrder: () {},
+        deals: const [
+          KioskDeal(
+            id: 7,
+            title: 'Strawberry Matcha Meal',
+            bundlePrice: 16.0,
+            originalPrice: 20.0,
+            savings: 4.0,
+            savingsPercent: 20,
+            available: true,
+            items: [],
+          ),
+        ],
+      ));
+      await tester.pump();
+
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+      final List<double> tops = [
+        top('2 items'),
+        top('Latte'),
+        top('Mocha'),
+        top('STRAWBERRY MATCHA MEAL'),
+        top('Add an order note'),
+        top('TOTAL'),
+        top('ADD COUPON'),
+      ];
+      for (int i = 1; i < tops.length; i++) {
+        expect(tops[i], greaterThan(tops[i - 1]), reason: 'block $i');
+      }
+      // The two buttons share the last row, coupon first.
+      expect(top('CHECK OUT'), closeTo(top('ADD COUPON'), 1));
+      expect(tester.getCenter(find.text('ADD COUPON')).dx,
+          lessThan(tester.getCenter(find.text('CHECK OUT')).dx));
+    });
+
+    testWidgets('tapping the combo card hands over that deal', (tester) async {
+      KioskDeal? opened;
+      await tester.pumpWidget(await _harness(
+        tester,
+        lines: [_line('Latte', 6)],
+        onCheckout: () {},
+        onCancelOrder: () {},
+        onCombo: (deal) => opened = deal,
+        deals: const [
+          KioskDeal(
+            id: 7,
+            title: 'Strawberry Matcha Meal',
+            bundlePrice: 16.0,
+            originalPrice: 20.0,
+            savings: 4.0,
+            savingsPercent: 20,
+            available: true,
+            items: [],
+          ),
+        ],
+      ));
+      await tester.pump();
+
+      await tester.tap(find.text('STRAWBERRY MATCHA MEAL'));
+      expect(opened?.id, 7);
+    });
+
+    testWidgets('TOTAL is its own row and ADD COUPON fires its callback',
+        (tester) async {
+      var coupon = false;
+      await tester.pumpWidget(await _harness(tester,
+          lines: [_line('Latte', 6), _line('Mocha', 7)],
+          onCheckout: () {},
+          onCancelOrder: () {},
+          onCoupon: () => coupon = true));
+      await tester.pump();
+
+      expect(find.text('TOTAL'), findsOneWidget);
+      expect(find.text('€13.00'), findsOneWidget);
+      await tester.tap(find.text('ADD COUPON'));
+      expect(coupon, isTrue);
+    });
+
+    testWidgets('the note row shows the saved order note', (tester) async {
+      await tester.pumpWidget(await _harness(tester,
+          lines: [_line('Latte', 6)], onCheckout: () {}, onCancelOrder: () {}));
+      await tester.pump();
+      expect(find.text('Add an order note'), findsOneWidget);
+
+      Provider.of<CartProvider>(
+              tester.element(find.byType(LandscapeOrderPanel)),
+              listen: false)
+          .setOrderNote('Extra napkins');
+      await tester.pump();
+      expect(find.text('Extra napkins'), findsOneWidget);
+      expect(find.text('Add an order note'), findsNothing);
     });
 
     testWidgets('hides the whole combo block when there is no bundle deal',
@@ -275,10 +374,10 @@ void main() {
       await tester.pump();
 
       expect(find.textContaining('COMBO'), findsNothing);
-      expect(find.text('Enter code'), findsOneWidget);
+      expect(find.text('ADD COUPON'), findsOneWidget);
     });
 
-    group('kLandscapeComboEnabled flag (Phase 5 Part C — "+" not wired to anything)', () {
+    group('kLandscapeComboEnabled flag', () {
       final bundleDeal = [
         KioskDeal(
           id: 1,

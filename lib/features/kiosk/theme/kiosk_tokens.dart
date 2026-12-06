@@ -234,6 +234,7 @@ class KioskSheetSpacing {
   static const double choiceRemoveIcon = 26.25;
   static const double choiceRemoveLeft = 128.63;
   static const double choiceRemoveTop = -18.38;
+  static const double choiceRemoveHitSlop = 24; // extra tap area round the ×
   static const double choiceQty = 64;
   // 2660:1529 at (786.5, 833) vs its thumb at (672.5, 721).
   static const double choiceQtyLeft = 114;

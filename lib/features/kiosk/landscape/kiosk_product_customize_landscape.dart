@@ -290,10 +290,11 @@ class _KioskProductCustomizeLandscapeScreenState
           step: _steps[_stepIndex.value].analyticsName);
       return;
     }
-    KioskNavigationHelper.popOrNavigate(
+    KioskDiscardGuard.close(
+ context, () => KioskNavigationHelper.popOrNavigate(
       context,
       fallback: RouterHelper.getKioskMenuRoute,
-    );
+    ));
   }
 
   @override
@@ -879,8 +880,6 @@ class _LandscapeAddOnsStep extends StatelessWidget {
                   // Included with the product: inert, exactly as portrait
                   // treats a default add-on.
                   if (isDefault) return;
-                  // With a stepper, − removes it. Without one, a second tap does.
-                  if (selected && !group.isSingle && group.showsStepper(addon)) return;
                   _trackAddOn(context, !selected, addon);
                   productProvider.toggleAddOnInGroup(
                     index: index,

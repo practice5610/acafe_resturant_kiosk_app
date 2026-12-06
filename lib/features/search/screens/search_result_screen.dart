@@ -1,4 +1,5 @@
 // ignore_for_file: unused_import, dead_code
+import 'package:acafe_customer/helper/search_input.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_chrome_spec.dart';
 import 'package:flutter/material.dart';
 import 'package:acafe_customer/common/providers/product_provider.dart'; // Veg/Non-Veg filter (commented below)
@@ -150,6 +151,7 @@ class _SearchResultScreenState extends State<SearchResultScreen> {
                       suffixIconUrl: Images.closeSvg,
                       suffixIconColor: null,
                       controller: _searchController,
+                      isProductSearch: true,
                       inputAction: TextInputAction.search,
                       isIcon: true,
                       onSubmit: (value){
@@ -195,7 +197,7 @@ class _SearchResultScreenState extends State<SearchResultScreen> {
                     ),
                       child: Row(children: [
 
-                        Expanded(child: _searchController.text.trim().isEmpty ? const SizedBox() : RichText(softWrap: true, text: TextSpan(text: '', children: <TextSpan>[
+                        Expanded(child: _searchController.text.trim().isEmpty ? const SizedBox() : RichText(maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, text: TextSpan(text: '', children: <TextSpan>[
                           TextSpan(
                             text: '${searchProvider.searchProductModel?.products?.length} ',
                             style: swiss721Light.copyWith(fontSize: Dimensions.fontSizeDefault, color: KioskSearchTheme.muted),
@@ -204,7 +206,7 @@ class _SearchResultScreenState extends State<SearchResultScreen> {
                             text: '${getTranslated('results_for', context)} ',
                             style: swiss721Light.copyWith(fontSize: Dimensions.fontSizeDefault, color: KioskSearchTheme.muted),
                           ),
-                          TextSpan(text: '" ${_searchController.text} "', style: loewExtraBold.copyWith(
+                          TextSpan(text: '" ${echoSearchTerm(_searchController.text)} "', style: loewExtraBold.copyWith(
                             fontSize: Dimensions.fontSizeDefault,
                             color: KioskSearchTheme.primary,
                           )),

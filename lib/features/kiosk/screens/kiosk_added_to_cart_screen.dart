@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -46,6 +47,11 @@ const Color _kSubtitleColor = Color(0xFF6B6659);
 const Color _kShadowColor = Color(0x40C7BFA4);
 
 // Figma frames 2670:3278 / 2670:3253, in artboard px (multiply by the scale).
+const Size _kFrame = Size(2572, 4530);
+const double _kLogoTop = 136;
+// Figma puts the content at 1398. It sits 10% of the frame height higher on
+// request, so the logo keeps its place and everything under it moves up.
+const double _kContentTop = 1398 - 4530 * 0.10;
 const double _kContentWidth = 1400;
 const Size _kLogo = Size(680.8, 178.5);
 const Size _kStage = Size(700, 900);
@@ -65,7 +71,8 @@ const double _kTickSize = 120;
 /// confetti burst), so the gif's box is sized up from the tick.
 const double _kTickFraction = 0.322;
 
-/// Free space above and below the content block, as proportioned in Figma.
+/// Landscape only (Figma has no landscape frame): how the free space is shared
+/// above and below the content block.
 const int _kSpaceAbove = 1084;
 const int _kSpaceBelow = 1670;
 
@@ -189,20 +196,33 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
           onTap: _leave,
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final double s = KioskLayout.scaleOf(context, constraints);
-              // The stage shrinks as one piece on short viewports, so photo,
-              // shadow and tick keep their relative positions.
+              final bool portrait =
+                  constraints.maxHeight >= constraints.maxWidth;
+              // Portrait is the Figma frame scaled as one piece to fit the
+              // window, never above its own size. Deliberately without the
+              // shared kiosk minimum, which enlarges everything on windows
+              // narrower than 617. Landscape keeps the shared kiosk scale.
+              final double s = portrait
+                  ? math.min(
+                      1,
+                      math.min(constraints.maxWidth / _kFrame.width,
+                          constraints.maxHeight / _kFrame.height))
+                  : KioskLayout.scaleOf(context, constraints);
+              // In landscape the stage also shrinks as one piece on short
+              // viewports, so photo, shadow and tick keep their positions.
               final double stageHeight = _kStage.height * s;
-              final double u = s *
-                  (_fit(stageHeight, constraints.maxHeight * 0.45) /
-                      stageHeight);
+              final double u = portrait
+                  ? s
+                  : s *
+                      (_fit(stageHeight, constraints.maxHeight * 0.45) /
+                          stageHeight);
 
               return Center(
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: _kContentWidth * s),
                   child: Column(
                     children: [
-                      SizedBox(height: 136 * s),
+                      SizedBox(height: _kLogoTop * s),
                       _reveal(
                         begin: 0.0,
                         end: 0.30,
@@ -220,7 +240,12 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
                           ),
                         ),
                       ),
-                      const Spacer(flex: _kSpaceAbove),
+                      if (portrait)
+                        SizedBox(
+                            height:
+                                (_kContentTop - _kLogoTop - _kLogo.height) * s)
+                      else
+                        const Spacer(flex: _kSpaceAbove),
                       _reveal(
                         begin: 0.08,
                         end: 0.52,
@@ -282,7 +307,7 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
                             padding: EdgeInsets.symmetric(
                                 horizontal: 80 * s, vertical: 30 * s),
                             child: Text(
-                              widget.totalLabel,
+                              _spacedPrice(widget.totalLabel),
                               textAlign: TextAlign.center,
                               style: loewExtraBold.copyWith(
                                 fontSize: 128 * s,
@@ -306,6 +331,15 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
     );
   }
 }
+
+/// The design sets the currency symbol apart from the amount ("€ 12.75"). Adds
+/// a non-breaking space where the formatted total has none, whichever side the
+/// configured symbol is on. Display only.
+String _spacedPrice(String label) => label
+    .replaceFirstMapped(
+        RegExp(r'^([^\d\s-]+)(?=\d)'), (m) => '${m[1]}\u00A0')
+    .replaceFirstMapped(
+        RegExp(r'(\d)([^\d\s.,]+)$'), (m) => '${m[1]}\u00A0${m[2]}');
 
 /// Never larger than the artboard value, never larger than the room available.
 double _fit(double designed, double available) =>

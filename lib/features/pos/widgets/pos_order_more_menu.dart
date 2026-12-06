@@ -282,3 +282,19 @@ Future<bool> showPosCancelOrderConfirm(
 
   return confirmed ?? false;
 }
+
+/// Leaving the customize screen with changes on it throws them away.
+Future<bool> showPosDiscardChoicesConfirm(
+  BuildContext context, {
+  required String name,
+}) async {
+  final bool? confirmed = await PosCompleteConfirmationDialog.show(
+    context,
+    heading: 'Discard changes?',
+    subtext: 'Your choices for $name will be lost.',
+    cancelLabel: 'Keep editing',
+    confirmLabel: 'Discard',
+  );
+
+  return confirmed ?? false;
+}

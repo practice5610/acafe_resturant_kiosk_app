@@ -300,8 +300,8 @@ class _PosHomeCartScreenState extends State<PosHomeCartScreen> {
       if (filtered.isNotEmpty) products = filtered;
     }
 
-    if (_query.isNotEmpty) {
-      final q = _query.toLowerCase();
+    if (_query.trim().isNotEmpty) {
+      final q = _query.trim().toLowerCase();
       products = products
           .where((p) => (p.name ?? '').toLowerCase().contains(q))
           .toList();

@@ -101,6 +101,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       hintText: getTranslated('search_items_here', context),
                       isShowBorder: false,
                       controller: _searchController,
+                      isProductSearch: true,
                       focusNode: _searchBarFocus,
                       inputAction: TextInputAction.search,
                       isIcon: true,
@@ -121,7 +122,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         }
                       },
                       onChanged: (String text) => debounce.run(() {
-                        if (text.isNotEmpty) {
+                        if (text.trim().isNotEmpty) {
                           searchProvider.onChangeAutoCompleteTag(searchText: text);
                         }
                       }),

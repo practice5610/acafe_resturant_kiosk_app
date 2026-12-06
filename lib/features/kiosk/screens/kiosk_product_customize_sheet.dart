@@ -1,3 +1,5 @@
+import 'package:acafe_customer/features/kiosk/widgets/kiosk_remove_item_dialog.dart';
+import 'package:acafe_customer/features/kiosk/widgets/kiosk_discard_guard.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -477,11 +479,15 @@ Future<void> _openKioskCustomizeNow(BuildContext context, Product product,
       KioskLayoutMode.landscape) {
     return Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => KioskProductCustomizeLandscapeScreen(
-          product: product,
-          cartIndex: cartIndex,
-          initialInstruction: cart?.instruction,
-          onConfigured: onConfigured,
+        builder: (_) => KioskDiscardGuard(
+          confirm: (context) => showKioskDiscardChoicesDialog(context,
+              productName: product.name ?? ''),
+          child: KioskProductCustomizeLandscapeScreen(
+            product: product,
+            cartIndex: cartIndex,
+            initialInstruction: cart?.instruction,
+            onConfigured: onConfigured,
+          ),
         ),
       ),
     );
@@ -681,9 +687,14 @@ class _KioskCustomizeExperienceHostState
           KioskCustomizeExperienceHost.suppressAbandonOnce = true;
         }
         _shown = experience;
-        return KeyedSubtree(
-          key: ValueKey<String>('${experience.apiValue}_$_modifierSignature'),
-          child: experience.isVersionB
+        return KioskDiscardGuard(
+          // A catalog change re-seeds the picks, so the baseline starts over.
+          key: ValueKey<String>(_modifierSignature),
+          confirm: (context) => showKioskDiscardChoicesDialog(context,
+              productName: _product.name ?? ''),
+          child: KeyedSubtree(
+            key: ValueKey<String>('${experience.apiValue}_$_modifierSignature'),
+            child: experience.isVersionB
               ? KioskProductCustomizeStepScreen(
                   product: _product,
                   cartIndex: widget.cartIndex,
@@ -696,6 +707,7 @@ class _KioskCustomizeExperienceHostState
                   initialInstruction: widget.initialInstruction,
                   onConfigured: widget.onConfigured,
                 ),
+          ),
         );
       },
     );
@@ -3044,8 +3056,6 @@ class _GroupedAddOnCards extends StatelessWidget {
                     // it never reaches analytics either — a locked card is not
                     // a selection the customer made.
                     if (isDefault) return;
-                    // With a stepper, − removes it. Without one, a second tap does.
-                    if (selected && !group.isSingle && group.showsStepper(addon)) return;
                     _trackAddOn(context, !selected, addon);
                     productProvider.toggleAddOnInGroup(
                       index: index,
@@ -3778,10 +3788,11 @@ class _ActionBar extends StatelessWidget {
               'CANCEL ITEM',
           // Same route as the back button: drop the customize sheet and
           // return to the menu.
-          onTap: () => KioskNavigationHelper.popOrNavigate(
+          onTap: () => KioskDiscardGuard.close(
+ context, () => KioskNavigationHelper.popOrNavigate(
             context,
             fallback: RouterHelper.getKioskMenuRoute,
-          ),
+          )),
         ),
         KioskBarAction(
           filled: true,

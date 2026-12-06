@@ -17,6 +17,9 @@ part of 'kiosk_product_customize_sheet.dart';
 
 const Duration _kSheetStepDuration = Duration(milliseconds: 280);
 
+/// A pick or a removal: long enough to see, short enough not to wait for.
+const Duration _kSheetPickDuration = Duration(milliseconds: 180);
+
 /// "+ €0.90", or "Included" when the option costs nothing.
 String _sheetPrice(BuildContext context, double delta) => delta > 0
     ? '+ ${PriceConverterHelper.convertPrice(delta)}'
@@ -76,10 +79,11 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                           top: KioskSheetSpacing.closeTop * u,
                           child: _SheetCloseButton(
                             u: u,
-                            onTap: () => KioskNavigationHelper.popOrNavigate(
+                            onTap: () => KioskDiscardGuard.close(
+ context, () => KioskNavigationHelper.popOrNavigate(
                               context,
                               fallback: RouterHelper.getKioskMenuRoute,
-                            ),
+                            )),
                           ),
                         ),
                         Positioned(
@@ -108,7 +112,20 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                           top: KioskSheetSpacing.choicesTop * u,
                           child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
-                            child: _YourChoicesRow(
+                            // A pick added or removed cross-fades the row.
+                            child: AnimatedSwitcher(
+                              duration: _kSheetPickDuration,
+                              layoutBuilder: (current, previous) => Stack(
+                                alignment: Alignment.topLeft,
+                                children: [
+                                  // The fading-out row must not take taps.
+                                  for (final p in previous) IgnorePointer(child: p),
+                                  if (current != null) current,
+                                ],
+                              ),
+                              child: _YourChoicesRow(
+                              key: ValueKey(
+                                  '${productProvider.addOnActiveList}${productProvider.selectedVariations}'),
                               s: u * KioskSheetSpacing.choiceTileScale,
                               sheetTile: (entry) =>
                                   _SheetChoiceTile(u: u, entry: entry),
@@ -120,6 +137,7 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                               onStepTap: _goToStep,
                               maxVisible: KioskSheetSpacing.choicesMaxVisible,
                               onOverflow: () => _showPortraitChoices(context),
+                            ),
                             ),
                           ),
                         ),
@@ -398,8 +416,6 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                 },
                 onTap: () {
                   if (addon.isDefault) return;
-                  // With a stepper, − removes it. Without one, a second tap does.
-                  if (counter && !group.isSingle) return;
                   _trackSheetAddOn(context, !selected, addon);
                   toggle(index);
                 },
@@ -837,6 +853,12 @@ class _SheetChoiceTile extends StatelessWidget {
     final BorderRadius radius =
         BorderRadius.circular(KioskSheetSpacing.choiceThumbRadius * u);
     final bool filled = entry.filled;
+    const double removeLeft =
+        (KioskSheetSpacing.choiceTileWidth - KioskSheetSpacing.choiceThumb) /
+                2 +
+            KioskSheetSpacing.choiceRemoveLeft;
+    const double removeTop =
+        KioskSheetSpacing.choicePadTop + KioskSheetSpacing.choiceRemoveTop;
 
     Widget chip(double size, Widget child) => Container(
           width: size,
@@ -913,68 +935,82 @@ class _SheetChoiceTile extends StatelessWidget {
         alignment: Alignment.topLeft,
         minWidth: KioskSheetSpacing.choiceTileWidth * u,
         maxWidth: KioskSheetSpacing.choiceTileWidth * u,
-        child: KioskTap(
-          onTap: entry.onTap,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-                KioskSheetSpacing.choicePadH * u,
-                KioskSheetSpacing.choicePadTop * u,
-                KioskSheetSpacing.choicePadH * u,
-                0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: thumb,
-                  height: thumb,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      thumbBox,
-                      if (filled && entry.onRemove != null)
-                        Positioned(
-                          left: KioskSheetSpacing.choiceRemoveLeft * u,
-                          top: KioskSheetSpacing.choiceRemoveTop * u,
-                          child: KioskTap(
-                            onTap: entry.onRemove,
-                            child: chip(
-                              KioskSheetSpacing.choiceRemove * u,
-                              SvgPicture.asset(Images.kioskSheetChipX,
-                                  width: KioskSheetSpacing.choiceRemoveIcon * u,
-                                  height:
-                                      KioskSheetSpacing.choiceRemoveIcon * u),
+        // The × overhangs the thumbnail, so it is laid out against the whole
+        // tile: Flutter drops taps outside a parent's box, and those fell
+        // through to the tile and jumped to another step.
+        child: Stack(
+          children: [
+            KioskTap(
+              onTap: entry.onTap,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                    KioskSheetSpacing.choicePadH * u,
+                    KioskSheetSpacing.choicePadTop * u,
+                    KioskSheetSpacing.choicePadH * u,
+                    0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: thumb,
+                      height: thumb,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          thumbBox,
+                          if (filled && entry.quantity > 1)
+                            Positioned(
+                              left: KioskSheetSpacing.choiceQtyLeft * u,
+                              top: KioskSheetSpacing.choiceQtyTop * u,
+                              child: chip(
+                                KioskSheetSpacing.choiceQty * u,
+                                Text('${entry.quantity}',
+                                    maxLines: 1,
+                                    style: KioskTextStyles.choiceQty(u)),
+                              ),
                             ),
-                          ),
-                        ),
-                      if (filled && entry.quantity > 1)
-                        Positioned(
-                          left: KioskSheetSpacing.choiceQtyLeft * u,
-                          top: KioskSheetSpacing.choiceQtyTop * u,
-                          child: chip(
-                            KioskSheetSpacing.choiceQty * u,
-                            Text('${entry.quantity}',
-                                maxLines: 1,
-                                style: KioskTextStyles.choiceQty(u)),
-                          ),
-                        ),
-                    ],
-                  ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(height: KioskSheetSpacing.choiceLabelGap * u),
+                    SizedBox(
+                      height: KioskSheetSpacing.choiceLabelHeight * u,
+                      child: Text(
+                        entry.label.toUpperCase(),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: KioskTextStyles.choiceLabel(u,
+                            filled: filled || entry.isOverflow),
+                      ),
+                    ),
+                  ],
                 ),
-                SizedBox(height: KioskSheetSpacing.choiceLabelGap * u),
-                SizedBox(
-                  height: KioskSheetSpacing.choiceLabelHeight * u,
-                  child: Text(
-                    entry.label.toUpperCase(),
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: KioskTextStyles.choiceLabel(u,
-                        filled: filled || entry.isOverflow),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
+            if (filled && entry.onRemove != null)
+              Positioned(
+                key: const ValueKey('sheet-choice-remove'),
+                left: (removeLeft - KioskSheetSpacing.choiceRemoveHitSlop) * u,
+                top: 0,
+                child: KioskTap(
+                  onTap: entry.onRemove,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                        KioskSheetSpacing.choiceRemoveHitSlop * u,
+                        removeTop * u,
+                        KioskSheetSpacing.choiceRemoveHitSlop * u,
+                        KioskSheetSpacing.choiceRemoveHitSlop * u),
+                    child: chip(
+                      KioskSheetSpacing.choiceRemove * u,
+                      SvgPicture.asset(Images.kioskSheetChipX,
+                          width: KioskSheetSpacing.choiceRemoveIcon * u,
+                          height: KioskSheetSpacing.choiceRemoveIcon * u),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -1213,7 +1249,9 @@ class _SheetOptionTile extends StatelessWidget {
           Positioned.fill(
             child: KioskTap(
               onTap: onTap,
-              child: Container(
+              child: AnimatedContainer(
+                duration: _kSheetPickDuration,
+                curve: Curves.easeOut,
                 decoration: BoxDecoration(
                   color: KioskColors.card,
                   borderRadius:
@@ -1240,20 +1278,30 @@ class _SheetOptionTile extends StatelessWidget {
           if (counter) ...[
             zone(Images.kioskSheetMinus, onDecrement, left: true),
             zone(Images.kioskSheetPlus, onIncrement, left: false),
-            Positioned(
-              top: KioskSheetSpacing.tileQtyBadgeTop * u,
-              right: KioskSheetSpacing.tileQtyBadgeRight * u,
-              child: Container(
-                width: KioskSheetSpacing.tileQtyBadge * u,
-                height: KioskSheetSpacing.tileQtyBadge * u,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                    color: KioskColors.ink, shape: BoxShape.circle),
-                child: Text('$quantity',
-                    maxLines: 1, style: KioskTextStyles.optionQty(u)),
+          ],
+          Positioned(
+            top: KioskSheetSpacing.tileQtyBadgeTop * u,
+            right: KioskSheetSpacing.tileQtyBadgeRight * u,
+            child: IgnorePointer(
+              child: AnimatedSwitcher(
+                duration: _kSheetPickDuration,
+                transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: ScaleTransition(scale: animation, child: child)),
+                child: !counter
+                    ? const SizedBox.shrink()
+                    : Container(
+                        width: KioskSheetSpacing.tileQtyBadge * u,
+                        height: KioskSheetSpacing.tileQtyBadge * u,
+                        alignment: Alignment.center,
+                        decoration: const BoxDecoration(
+                            color: KioskColors.ink, shape: BoxShape.circle),
+                        child: Text('$quantity',
+                            maxLines: 1, style: KioskTextStyles.optionQty(u)),
+                      ),
               ),
             ),
-          ],
+          ),
         ],
       ),
     );
