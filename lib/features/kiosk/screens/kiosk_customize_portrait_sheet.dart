@@ -295,8 +295,13 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
         title: _groupHeading(group.headingText, group.name,
             kioskTranslate(context, 'add_ons', 'Add-ons')),
         required: group.isRequired,
-        helper: _sheetHelper(context,
-            single: group.isSingle, required: group.isRequired, max: group.max),
+        helper: withFreeCount(
+            context,
+            _sheetHelper(context,
+                single: group.isSingle,
+                required: group.isRequired,
+                max: group.max),
+            ComplimentaryHelper.announcedForAddOns(group)),
       );
     }
     final Variation v = page.variations.first.value;
@@ -313,8 +318,13 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
           ? fallback
           : _groupHeading(v.headingText, v.name, fallback),
       required: required,
-      helper: _sheetHelper(context,
-          single: v.isMultiSelect != true, required: required, max: v.max),
+      helper: withFreeCount(
+          context,
+          _sheetHelper(context,
+              single: v.isMultiSelect != true, required: required, max: v.max),
+          page.variations.length == 1
+              ? ComplimentaryHelper.announcedForVariation(v)
+              : 0),
     );
   }
 
@@ -385,7 +395,9 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                   imageGrid: imageGrid,
                   image: imageOf(addon),
                   label: addon.name ?? '',
-                  price: _sheetPrice(context, addon.effectivePrice),
+                  price: selected && isAddOnFree(pp, product, addon, qty)
+                      ? complimentaryFreeLabel(context)
+                      : _sheetPrice(context, addon.effectivePrice),
                   allergens: _optionAllergens(context, addon.allergens),
                   selected: selected,
                   quantity: counter ? qty : null,
@@ -460,7 +472,9 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
               imageGrid: imageGrid,
               image: showImages ? variationImage(value) : '',
               label: label,
-              price: _sheetPrice(context, value.optionPrice ?? 0),
+              price: isOptionFree(pp, entry.key, v, i)
+                  ? complimentaryFreeLabel(context)
+                  : _sheetPrice(context, value.optionPrice ?? 0),
               allergens: _optionAllergens(context, value.allergens),
               selected: selected,
               onTap: onTap,

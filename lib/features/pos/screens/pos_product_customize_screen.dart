@@ -5,6 +5,8 @@ import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:acafe_customer/common/providers/product_provider.dart';
 import 'package:acafe_customer/features/cart/domain/cart_line_matcher.dart';
 import 'package:acafe_customer/features/cart/providers/cart_provider.dart';
+import 'package:acafe_customer/features/kiosk/domain/complimentary_labels.dart';
+import 'package:acafe_customer/helper/complimentary_helper.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_allergen.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_cart_totals.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_customize_scroll.dart';
@@ -1143,7 +1145,8 @@ class _VariationSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionTitle(title),
+        _SectionTitle(withFreeCount(context, title,
+            ComplimentaryHelper.announcedForVariation(variation))),
         LayoutBuilder(
           builder: (context, constraints) {
             final double cardWidth = _optionCardWidth(constraints.maxWidth);
@@ -1156,6 +1159,8 @@ class _VariationSection extends StatelessWidget {
                     width: cardWidth,
                     name: values[i].level?.trim() ?? '',
                     price: values[i].optionPrice ?? 0,
+                    free: isOptionFree(
+                        productProvider, variationIndex, variation, i),
                     selected:
                         productProvider.selectedVariations[variationIndex][i] ??
                             false,
@@ -1192,6 +1197,9 @@ class _OptionCard extends StatelessWidget {
   final double? width;
   final String name;
   final double price;
+
+  /// Covered by the group's free allowance: "Free" replaces the price.
+  final bool free;
   final bool selected;
   final VoidCallback onTap;
 
@@ -1199,6 +1207,7 @@ class _OptionCard extends StatelessWidget {
     this.width,
     required this.name,
     required this.price,
+    this.free = false,
     required this.selected,
     required this.onTap,
   });
@@ -1243,7 +1252,9 @@ class _OptionCard extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                PosHomeSpec.formatPrice(price),
+                free
+                    ? complimentaryFreeLabel(context)
+                    : PosHomeSpec.formatPrice(price),
                 textAlign: TextAlign.center,
                 style: swiss721Light.copyWith(
                   fontSize: PosCustomizeSpec.optionPriceSize,
@@ -1292,7 +1303,8 @@ class _AddOnsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionTitle(_title(context)),
+        _SectionTitle(withFreeCount(context, _title(context),
+            ComplimentaryHelper.announcedForAddOns(group))),
         LayoutBuilder(
           builder: (context, constraints) {
             final double cardWidth = _optionCardWidth(constraints.maxWidth);
@@ -1319,6 +1331,9 @@ class _AddOnsSection extends StatelessWidget {
                           width: cardWidth,
                           name: addon.name ?? '',
                           priceDelta: addon.effectivePrice,
+                          free: selected &&
+                              isAddOnFree(
+                                  productProvider, product, addon, quantity),
                           selected: selected,
                           isDefault: isDefault,
                           quantity: quantity,
@@ -1371,6 +1386,7 @@ class _AddOnCard extends StatelessWidget {
   final double width;
   final String name;
   final double priceDelta;
+  final bool free;
   final bool selected;
   final bool isDefault;
   final int quantity;
@@ -1386,6 +1402,7 @@ class _AddOnCard extends StatelessWidget {
     required this.width,
     required this.name,
     required this.priceDelta,
+    this.free = false,
     required this.selected,
     this.isDefault = false,
     required this.quantity,
@@ -1403,9 +1420,11 @@ class _AddOnCard extends StatelessWidget {
         isDefault ? PosCustomizeSpec.includedBorder : PosHomeSpec.ink;
     final Color bg =
         isDefault ? PosCustomizeSpec.includedBg : PosCustomizeSpec.optionCardBg;
-    final String priceText = priceDelta > 0
-        ? kioskAddonPriceLabel(priceDelta)
-        : PosHomeSpec.formatPrice(0);
+    final String priceText = free
+        ? complimentaryFreeLabel(context)
+        : priceDelta > 0
+            ? kioskAddonPriceLabel(priceDelta)
+            : PosHomeSpec.formatPrice(0);
     final BorderRadius radius =
         BorderRadius.circular(PosCustomizeSpec.optionCardRadius);
 
@@ -1580,7 +1599,8 @@ class _CupCanSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionTitle(title),
+        _SectionTitle(withFreeCount(context, title,
+            ComplimentaryHelper.announcedForVariation(variation))),
         LayoutBuilder(
           builder: (context, constraints) {
             final double cardWidth = _optionCardWidth(constraints.maxWidth);
@@ -1593,6 +1613,8 @@ class _CupCanSection extends StatelessWidget {
                     width: cardWidth,
                     name: values[i].level?.trim() ?? '',
                     price: values[i].optionPrice ?? 0,
+                    free: isOptionFree(
+                        productProvider, variationIndex, variation, i),
                     selected:
                         productProvider.selectedVariations[variationIndex][i] ??
                             false,

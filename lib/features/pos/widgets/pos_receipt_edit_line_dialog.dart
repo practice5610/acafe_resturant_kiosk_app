@@ -15,6 +15,7 @@ import 'package:acafe_customer/helper/price_converter_helper.dart';
 import 'package:acafe_customer/helper/product_helper.dart';
 import 'package:acafe_customer/theme/text_legibility.dart';
 import 'package:acafe_customer/utill/styles.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 // ── palette ───────────────────────────────────────────────────────────────────
@@ -73,6 +74,7 @@ CartModel posApplyLineEdits(CartModel line, PosReceiptLineEdits edits) {
     line.product,
     edits.flags,
     instruction: edits.instruction,
+    isSold: line.isSold,
   );
 }
 
@@ -183,6 +185,23 @@ class _EditLineScreenState extends State<_EditLineScreen> {
     return newTotal - origTotal;
   }
 
+  /// Whether the picks of a group with a free allowance were changed.
+  bool get _changesFreeGroup {
+    final List<Variation> variations = widget.line.product?.variations ?? const [];
+    final List<List<bool?>> before = widget.line.variations ?? const [];
+    for (int i = 0; i < variations.length && i < _flags.length; i++) {
+      if (variations[i].freeLimit > 0 &&
+          i < before.length &&
+          !listEquals(before[i], _flags[i])) {
+        return true;
+      }
+    }
+    return _addOnGroups.any((group) =>
+        group.freeLimit > 0 &&
+        group.addons.any((a) =>
+            _origAddonIds.contains(a.id) != _selectedAddonIds.contains(a.id)));
+  }
+
   /// What the edit moves the line by, for the CTA. Null when the till cannot
   /// know it: the server re-prices the discount on a discounted line whose
   /// option surcharge changes. The sidebar then shows the server's figure.
@@ -192,6 +211,8 @@ class _EditLineScreenState extends State<_EditLineScreen> {
     if (surcharge.abs() >= 0.005 && (widget.line.discountAmount ?? 0) > 0) {
       return null;
     }
+    // A group with free picks: only the server knows which are charged.
+    if (_changesFreeGroup) return null;
     return (_addonDelta + surcharge) * (widget.line.quantity ?? 1);
   }
 

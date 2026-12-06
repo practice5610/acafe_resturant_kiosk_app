@@ -195,7 +195,11 @@ class _ChoicesPopup extends StatelessWidget {
                         image: _choiceImageUrl(image), fit: BoxFit.contain),
               ),
         name: name,
-        price: price > 0 ? _sheetPrice(context, price) : null,
+        price: isOptionFree(picks, entry.key, entry.value, i)
+            ? complimentaryFreeLabel(context)
+            : price > 0
+                ? _sheetPrice(context, price)
+                : null,
         trailing: action('change', 'Change'),
       ));
     }
@@ -228,6 +232,7 @@ class _ChoicesPopup extends StatelessWidget {
             builder: (context) {
               final AddOns addon = product.addOns![index];
               final int quantity = picks.addOnQtyList[index] ?? 1;
+              final int free = addOnFreeUnits(picks, product, addon);
               void remove() =>
                   kioskRemoveAddOn(context, product, picks, addon, index);
 
@@ -276,8 +281,11 @@ class _ChoicesPopup extends StatelessWidget {
                       )
                     : null,
                 name: (addon.name ?? '').trim(),
-                // The line total: unit price x quantity.
-                price: _sheetPrice(context, addon.effectivePrice * quantity),
+                // The line total: unit price x the portions that are charged.
+                price: free > 0 && free >= quantity
+                    ? complimentaryFreeLabel(context)
+                    : _sheetPrice(
+                        context, addon.effectivePrice * (quantity - free)),
                 trailing: trailing,
               );
             },

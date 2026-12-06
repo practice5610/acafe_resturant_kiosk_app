@@ -838,6 +838,8 @@
   "added_to_your_favorites": "Added to your favorites!",
   "removed_from_your_favorites": "Removed from your favorites!",
   "would_you_like_to_add_extras": "Would you like to add extras?",
+  "complimentary_free": "Free",
+  "complimentary_count": "{n} free",
   "choose_up_to": "Choose up to",
   "choose_an_option": "Choose an option",
   "go_to_checkout": "Go to checkout",

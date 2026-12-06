@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:acafe_customer/common/models/cart_model.dart';
 import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:intl/intl.dart';
@@ -223,8 +224,13 @@ CartModel? _lineFromOrderDetail(Map<String, dynamic> detail) {
     product,
     flags,
     instruction: note.isEmpty ? null : note,
+    isSold: true,
   );
 }
+
+@visibleForTesting
+CartModel? posReceiptLineForTest(Map<String, dynamic> detail) =>
+    _lineFromOrderDetail(detail);
 
 /// What a line's option picks add to its unit price (Large `+ €10`, Oat
 /// `+ €0.50`), read off the same product variations the picks index into.

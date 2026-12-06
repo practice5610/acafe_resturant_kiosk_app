@@ -644,7 +644,11 @@ class _LandscapeVariationStep extends StatelessWidget {
       final String title = entry.value.name?.isNotEmpty == true
           ? entry.value.name!
           : (getTranslated('choose_an_option', context) ?? 'Choose an option');
-      groups.add((title: title, options: options));
+      groups.add((
+        title: withFreeCount(context, title,
+            ComplimentaryHelper.announcedForVariation(entry.value)),
+        options: options,
+      ));
     }
 
     return Column(
@@ -703,6 +707,8 @@ class _LandscapeVariationStep extends StatelessWidget {
       height: card,
       name: (value.level ?? variation.name ?? '').trim(),
       priceDelta: value.optionPrice ?? 0,
+      free: isOptionFree(
+          productProvider, variationIndex, variation, valueIndex),
       image: image,
       showImage: showImage,
       showPrice: true,
@@ -852,6 +858,8 @@ class _LandscapeAddOnsStep extends StatelessWidget {
                   height: fitted,
                   name: addon.name ?? '',
                   priceDelta: addon.effectivePrice,
+                  free: selected &&
+                      isAddOnFree(productProvider, product, addon, quantity),
                   image: _choiceImageUrl(_addonImageUrl(context, addon)),
                   showImage: showImage,
                   showPrice: true,
@@ -954,7 +962,10 @@ class _LandscapeCupCanStep extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                _landscapeGroupHeading(m, title),
+                _landscapeGroupHeading(
+                    m,
+                    withFreeCount(context, title,
+                        ComplimentaryHelper.announcedForVariation(entry.value))),
                 SizedBox(height: m.px(_LandscapeCustomizeSpec.panelHeadingGap)),
                 Wrap(
                   spacing: gap,
@@ -968,6 +979,8 @@ class _LandscapeCupCanStep extends StatelessWidget {
                         showImages: showImages,
                         name: values[i].level?.trim() ?? '',
                         priceDelta: values[i].optionPrice ?? 0,
+                        free: isOptionFree(
+                            productProvider, entry.key, entry.value, i),
                         showPrice: anyPriced,
                         assetImage: kioskLocalVesselAsset(
                             values[i].level?.trim() ?? ''),
@@ -1028,6 +1041,7 @@ class _LandscapeCupCanCard extends StatelessWidget {
   final bool showImages;
   final String name;
   final double priceDelta;
+  final bool free;
   final bool showPrice;
   final String? assetImage;
   final String image;
@@ -1040,6 +1054,7 @@ class _LandscapeCupCanCard extends StatelessWidget {
     required this.showImages,
     required this.name,
     required this.priceDelta,
+    this.free = false,
     required this.showPrice,
     required this.assetImage,
     required this.image,
@@ -1112,7 +1127,7 @@ class _LandscapeCupCanCard extends StatelessWidget {
                     if (showPrice && priceDelta > 0) ...[
                       SizedBox(height: m.px(6)),
                       Text(
-                        _addonPriceLabel(priceDelta),
+                        _cardPriceLabel(context, priceDelta, free),
                         style: swiss721Light.copyWith(
                           fontSize: m.px(9),
                           height: 1.0,
@@ -1565,7 +1580,8 @@ class _LandscapeChoicesModal extends StatelessWidget {
         index < pp.addOnQtyList.length ? (pp.addOnQtyList[index] ?? 1) : 1;
     final String priceLabel = isDefault
         ? kioskTranslate(context, 'included', 'Included')
-        : _addonPriceLabel(addon.effectivePrice);
+        : _cardPriceLabel(context, addon.effectivePrice,
+            isAddOnFree(pp, product, addon, qty));
 
     final Widget trailing;
     if (isDefault) {

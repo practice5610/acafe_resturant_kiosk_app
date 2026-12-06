@@ -668,10 +668,12 @@ class AddOns {
   List<ProductTag> _allergens = const [];
   double? _lineTotal;
   bool _isSplit = false;
+  bool _isComplimentary = false;
 
   AddOns({int? id, String? name, double? price, String? createdAt, String? updatedAt, double? tax, String? image,
         bool isDefault = false, List<ProductTag> allergens = const [], bool? allowQuantity, int? maxQuantity,
-        double? lineTotal, bool isSplit = false}) {
+        double? lineTotal, bool isSplit = false, bool isComplimentary = false}) {
+    _isComplimentary = isComplimentary;
     _allergens = allergens;
     _lineTotal = lineTotal;
     _isSplit = isSplit;
@@ -699,6 +701,10 @@ class AddOns {
   /// Comes with the product: auto-selected the moment the customize sheet
   /// opens, never chargeable, and the customer cannot turn it off.
   bool get isDefault => _isDefault;
+
+  /// Complimentary: takes part in its group's free allowance (see
+  /// [AddOnGroup.freeLimit]). A default is included already, so it never does.
+  bool get isComplimentary => _isComplimentary && !_isDefault;
 
   /// Admin's "Allow quantity" choice. Null when the API did not send one, and
   /// the group's selection type decides — see [AddOnGroup.showsStepper].
@@ -742,6 +748,7 @@ class AddOns {
     _allergens = _readAllergens(json['allergens']);
     _lineTotal = json['line_total'] == null ? null : double.tryParse('${json['line_total']}');
     _isSplit = json['split'] == true;
+    _isComplimentary = _readComplimentary(json['is_complimentary']);
   }
 
   Map<String, dynamic> toJson() {
@@ -756,6 +763,7 @@ class AddOns {
     data['is_default'] = _isDefault;
     if (_allowQuantity != null) data['allow_quantity'] = _allowQuantity;
     if (_maxQuantity != null) data['max_quantity'] = _maxQuantity;
+    if (_isComplimentary) data['is_complimentary'] = true;
     if (_lineTotal != null && _isSplit) {
       data['line_total'] = _lineTotal;
       data['split'] = true;
@@ -779,6 +787,10 @@ class AddOnGroup {
   int? max;
   List<AddOns> addons;
 
+  /// Complimentary: how many portions of the group's complimentary add-ons are
+  /// free per unit sold. 0 / missing = no free allowance.
+  int freeLimit;
+
   AddOnGroup({
     this.id,
     this.name,
@@ -788,6 +800,7 @@ class AddOnGroup {
     this.min = 0,
     this.max,
     this.addons = const [],
+    this.freeLimit = 0,
   });
 
   bool get isSingle => selectionType == 'single';
@@ -829,6 +842,7 @@ class AddOnGroup {
         isRequired = json['is_required'] == true || '${json['is_required']}' == '1',
         min = int.tryParse('${json['min']}') ?? 0,
         max = json['max'] == null ? null : int.tryParse('${json['max']}'),
+        freeLimit = _readFreeLimit(json['free_limit']),
         addons = [] {
     if (json['addons'] != null) {
       json['addons'].forEach((v) {
@@ -846,6 +860,7 @@ class AddOnGroup {
       'is_required': isRequired,
       'min': min,
       'max': max,
+      if (freeLimit > 0) 'free_limit': freeLimit,
       'addons': addons.map((v) => v.toJson()).toList(),
     };
   }

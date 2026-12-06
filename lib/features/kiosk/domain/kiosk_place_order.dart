@@ -241,6 +241,7 @@ PlaceOrderBody kioskOrderBody(
     // cash drawer.
     bringChangeAmount: bringChangeAmount ?? 0,
     splitPayment: splitPayment,
+    supportsComplimentary: true,
   );
 }
 

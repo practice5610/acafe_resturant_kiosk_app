@@ -20,6 +20,7 @@ class CartModel {
   String? _dealImage;
   double? _bundlePrice;
   List<CartModel>? _components;
+  bool _isSold = false;
 
 
   CartModel(
@@ -38,7 +39,9 @@ class CartModel {
       String? dealImage,
       double? bundlePrice,
       List<CartModel>? components,
+      bool isSold = false,
       }) {
+    _isSold = isSold;
     _lineId = _nextLineId++;
     _price = price;
     _discountedPrice = discountedPrice;
@@ -96,6 +99,10 @@ class CartModel {
   List<CartModel>? get components => _components;
   bool get isDeal => _dealId != null;
 
+  /// A line rebuilt from a past order. Its add-on prices are what was CHARGED,
+  /// so a free allowance must not be taken off them a second time.
+  bool get isSold => _isSold;
+
   /// Field-by-field clone with a different quantity.
   ///
   /// Needed so a qty-2 line can yield a qty-1 combo component without
@@ -129,6 +136,7 @@ class CartModel {
       components: _components
           ?.map((c) => c.copyWithQuantity(c.quantity ?? 1))
           .toList(),
+      isSold: _isSold,
     );
   }
 

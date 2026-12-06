@@ -838,6 +838,8 @@
   "added_to_your_favorites": "Added to your favorites!",
   "removed_from_your_favorites": "Removed from your favorites!",
   "would_you_like_to_add_extras": "トッピングを追加しますか？",
+  "complimentary_free": "無料",
+  "complimentary_count": "{n}個無料",
   "choose_up_to": "最大",
   "choose_an_option": "オプションを選択",
   "go_to_checkout": "お会計へ進む",
