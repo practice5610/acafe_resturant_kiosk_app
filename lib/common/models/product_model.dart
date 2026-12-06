@@ -542,19 +542,28 @@ class VariationValue {
   String? image;
   List<ProductTag> allergens = const [];
 
+  /// Complimentary: this option takes part in its group's free allowance
+  /// (see [Variation.freeLimit]). False / missing = always its normal price.
+  bool isComplimentary = false;
+
   VariationValue(
-      {this.level, this.optionPrice, this.image, this.allergens = const []});
+      {this.level, this.optionPrice, this.image, this.allergens = const [],
+      this.isComplimentary = false});
 
   VariationValue.fromJson(Map<String, dynamic> json) {
     level = json['label']?.toString();
     optionPrice = double.tryParse('${json['optionPrice']}') ?? 0;
     image = json['image']?.toString();
     allergens = _readAllergens(json['allergens']);
+    isComplimentary = _readComplimentary(json['is_complimentary']);
   }
 
   Map<String, dynamic> toJson() {
     final Map<String, dynamic> data = <String, dynamic>{};
     data['label'] = level;
+    if (isComplimentary) {
+      data['is_complimentary'] = true;
+    }
     if (allergens.isNotEmpty) {
       data['allergens'] = allergens.map((t) => t.toJson()).toList();
     }
@@ -580,11 +589,14 @@ class Variation {
   bool? isMultiSelect;
   List<VariationValue>? variationValues;
 
+  /// Complimentary: how many of the group's complimentary options are free.
+  /// 0 / missing = the group has no free allowance.
+  int freeLimit = 0;
 
   Variation({
     this.name, this.headingText, this.min, this.max,
     this.isRequired, this.variationValues,
-    this.isMultiSelect,
+    this.isMultiSelect, this.freeLimit = 0,
   });
 
   Variation.fromJson(Map<String, dynamic> json) {
@@ -598,6 +610,7 @@ class Variation {
         ? (int.tryParse('${json['max']}') ?? 0)
         : 0;
     isRequired = '${json['required']}' == 'on';
+    freeLimit = _readFreeLimit(json['free_limit']);
     if (json['values'] != null) {
       variationValues = [];
       json['values'].forEach((v) {
@@ -617,12 +630,28 @@ class Variation {
     data['min'] = min;
     data['max'] = max;
     data['required'] = isRequired! ? 'on' : 'off';
+    if (freeLimit > 0) {
+      data['free_limit'] = freeLimit;
+    }
     if (variationValues != null) {
       data['values'] = variationValues!.map((v) => v.toJson()).toList();
     }
 
     return data;
   }
+}
+
+/// Only `true`, `1`, `"1"`, `"true"` and `"on"` mean complimentary.
+bool _readComplimentary(dynamic raw) {
+  if (raw is bool) return raw;
+  if (raw is num) return raw == 1;
+  final s = '$raw'.toLowerCase();
+  return s == '1' || s == 'true' || s == 'on';
+}
+
+int _readFreeLimit(dynamic raw) {
+  final n = int.tryParse('$raw') ?? 0;
+  return n > 0 ? n : 0;
 }
 
 class AddOns {
@@ -637,10 +666,15 @@ class AddOns {
   bool? _allowQuantity;
   int? _maxQuantity;
   List<ProductTag> _allergens = const [];
+  double? _lineTotal;
+  bool _isSplit = false;
 
   AddOns({int? id, String? name, double? price, String? createdAt, String? updatedAt, double? tax, String? image,
-        bool isDefault = false, List<ProductTag> allergens = const [], bool? allowQuantity, int? maxQuantity}) {
+        bool isDefault = false, List<ProductTag> allergens = const [], bool? allowQuantity, int? maxQuantity,
+        double? lineTotal, bool isSplit = false}) {
     _allergens = allergens;
+    _lineTotal = lineTotal;
+    _isSplit = isSplit;
     _id = id;
     _name = name;
     _price = price;
@@ -676,6 +710,14 @@ class AddOns {
 
   List<ProductTag> get allergens => _allergens;
 
+  /// A sold, partly-free add-on (some portions free, the rest charged) arrives
+  /// as one entry whose unit price would be an invented average. The server
+  /// sends the exact charge for all its portions instead; the till shows that
+  /// and the quantity, never a unit price. Null/false for everything else, so
+  /// ordinary add-ons read exactly as before.
+  double? get lineTotal => _lineTotal;
+  bool get isSplit => _isSplit && _lineTotal != null;
+
   /// What this add-on adds to the line. A default is included in the product
   /// price, so it adds nothing — mirrors AddOn::effectivePrice() server-side,
   /// which is what actually gets written to the order.
@@ -698,6 +740,8 @@ class AddOns {
     final int? max = int.tryParse('${json['max_quantity']}');
     _maxQuantity = max != null && max >= 1 ? max : null;
     _allergens = _readAllergens(json['allergens']);
+    _lineTotal = json['line_total'] == null ? null : double.tryParse('${json['line_total']}');
+    _isSplit = json['split'] == true;
   }
 
   Map<String, dynamic> toJson() {
@@ -712,6 +756,10 @@ class AddOns {
     data['is_default'] = _isDefault;
     if (_allowQuantity != null) data['allow_quantity'] = _allowQuantity;
     if (_maxQuantity != null) data['max_quantity'] = _maxQuantity;
+    if (_lineTotal != null && _isSplit) {
+      data['line_total'] = _lineTotal;
+      data['split'] = true;
+    }
     if (_allergens.isNotEmpty) {
       data['allergens'] = _allergens.map((t) => t.toJson()).toList();
     }

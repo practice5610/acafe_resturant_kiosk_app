@@ -171,9 +171,12 @@ class _EditLineScreenState extends State<_EditLineScreen> {
     double origTotal = 0;
     double newTotal = 0;
     for (final entry in _addOnById.entries) {
-      // The receipt hands sold add-ons over at their sold price.
-      final price =
-          entry.value.effectivePrice * (_origQuantities[entry.key] ?? 1);
+      // The receipt hands sold add-ons over at their sold price. A partly-free
+      // one hands over its exact line total instead (its unit price is an
+      // average, never multiplied).
+      final price = entry.value.isSplit
+          ? entry.value.lineTotal!
+          : entry.value.effectivePrice * (_origQuantities[entry.key] ?? 1);
       if (_origAddonIds.contains(entry.key)) origTotal += price;
       if (_selectedAddonIds.contains(entry.key)) newTotal += price;
     }
@@ -390,6 +393,10 @@ class _LeftPanel extends StatelessWidget {
                 group: group,
                 selectedAddonIds: selectedAddonIds,
                 onToggle: onToggleAddon,
+                soldQuantities: {
+                  for (final a in line.addOnIds ?? const <AddOn>[])
+                    if (a.id != null) a.id!: a.quantity ?? 1,
+                },
               ),
               const SizedBox(height: 24),
             ],
@@ -535,10 +542,15 @@ class _AddonSection extends StatelessWidget {
   final Set<int> selectedAddonIds;
   final void Function(int id) onToggle;
 
+  /// Portions each add-on was sold with, by id. Only read for a partly-free
+  /// add-on, whose tile says "×3 · €1.10" rather than a unit price.
+  final Map<int, int> soldQuantities;
+
   const _AddonSection({
     required this.group,
     required this.selectedAddonIds,
     required this.onToggle,
+    this.soldQuantities = const {},
   });
 
   @override
@@ -562,6 +574,11 @@ class _AddonSection extends StatelessWidget {
                   child: _OptionTile(
                     name: addon.name?.trim() ?? '',
                     price: addon.effectivePrice,
+                    // A partly-free add-on has no honest unit price: show the
+                    // portions and what they cost together instead.
+                    priceText: addon.isSplit && soldQuantities.containsKey(addon.id)
+                        ? '×${soldQuantities[addon.id]} · ${PosHomeSpec.formatPrice(addon.lineTotal ?? 0)}'
+                        : null,
                     selected: selectedAddonIds.contains(addon.id),
                     onTap: () => onToggle(addon.id!),
                     priceSigned: true,
@@ -594,6 +611,9 @@ class _SectionTitle extends StatelessWidget {
 class _OptionTile extends StatelessWidget {
   final String name;
   final double price;
+
+  /// Replaces the formatted [price] when set.
+  final String? priceText;
   final bool selected;
   final VoidCallback onTap;
   final bool priceSigned;
@@ -604,9 +624,11 @@ class _OptionTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.priceSigned = false,
+    this.priceText,
   });
 
   String _priceLabel() {
+    if (priceText != null) return priceText!;
     if (price <= 0) return PosHomeSpec.formatPrice(0);
     final formatted = PriceConverterHelper.convertPrice(price);
     if (!priceSigned) return formatted;

@@ -139,7 +139,12 @@ class _PosReceiptDetailPanelState extends State<PosReceiptDetailPanel> {
     super.dispose();
   }
 
+  /// The server's own sentence when it refused the question (a receipt sold
+  /// with free items, asked by a till that cannot price them). Null otherwise.
+  String? _estimateRefusal;
+
   void _resetEstimate() {
+    _estimateRefusal = null;
     _estimateRequest++;
     _estimate.value = const _EditEstimate.unchanged();
   }
@@ -154,6 +159,7 @@ class _PosReceiptDetailPanelState extends State<PosReceiptDetailPanel> {
       editLines: _editLines.value,
     );
     if (!mounted || request != _estimateRequest) return null;
+    _estimateRefusal = result.isSuccess ? null : posReceiptRefusalText(result.error);
     final Object? body = result.isSuccess ? result.response?.data : null;
     final double? total = _savedTotal(body);
     final double? difference =
@@ -174,8 +180,8 @@ class _PosReceiptDetailPanelState extends State<PosReceiptDetailPanel> {
     if (estimate == null) {
       if (_estimate.value.hasFailed) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
+          SnackBar(
+            content: Text(_estimateRefusal ??
                 "Couldn't calculate the new total. Nothing was saved."),
           ),
         );
@@ -204,7 +210,9 @@ class _PosReceiptDetailPanelState extends State<PosReceiptDetailPanel> {
     if (!result.isSuccess) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(result.error?.toString() ?? 'Failed to save changes'),
+          content: Text(posReceiptRefusalText(result.error) ??
+              result.error?.toString() ??
+              'Failed to save changes'),
         ),
       );
       return;
@@ -344,7 +352,8 @@ class _PosReceiptDetailPanelState extends State<PosReceiptDetailPanel> {
                                             .showSnackBar(
                                           SnackBar(
                                             content: Text(
-                                              (result.error?.toString()) ??
+                                              posReceiptRefusalText(result.error) ??
+                                                  (result.error?.toString()) ??
                                                   'Failed to reopen receipt',
                                             ),
                                           ),
