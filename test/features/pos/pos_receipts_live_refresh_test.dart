@@ -495,8 +495,8 @@ void main() {
       await tester.tap(find.text('Save changes'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Refund € 1.80'), findsOneWidget);
-      expect(find.textContaining('To refund'), findsOneWidget);
+      expect(find.textContaining('does not refund the difference of € 1.80'), findsOneWidget);
+      expect(find.textContaining('Overpaid'), findsOneWidget);
       expect(save.calls, 0);
     });
 

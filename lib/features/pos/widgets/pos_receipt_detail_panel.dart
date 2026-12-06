@@ -6,11 +6,9 @@ import 'package:acafe_customer/features/pos/domain/pos_receipt_history.dart';
 import 'package:acafe_customer/features/pos/domain/pos_receipt_reopen_repo.dart';
 import 'package:acafe_customer/features/pos/domain/pos_receipt_save_changes_repo.dart';
 import 'package:acafe_customer/features/pos/domain/pos_receipts_spec.dart';
-import 'package:acafe_customer/features/pos/domain/pos_refund_session.dart';
 import 'package:acafe_customer/features/pos/domain/pos_method_change.dart';
 import 'package:acafe_customer/features/pos/domain/pos_routes.dart';
 import 'package:acafe_customer/features/pos/domain/pos_sale_session.dart';
-import 'package:acafe_customer/features/pos/providers/pos_access_scope.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_receipt_actions_menu.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_receipt_change_method_dialog.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_receipt_edit_line_dialog.dart';
@@ -503,33 +501,9 @@ class _Placeholder extends StatelessWidget {
   }
 }
 
-/// Manager-gated refund entry point.  Visible only when [receipt.isRefundable].
-/// No outer padding — callers supply their own spacing.
-class _RefundButton extends StatelessWidget {
-  final PosReceiptDetail receipt;
-
-  const _RefundButton({required this.receipt});
-
-  @override
-  Widget build(BuildContext context) {
-    return _HalfOutlinedButton(
-      label: 'Refund',
-      onTap: () {
-        if (!PosAccessScope.guard(context, PosPermission.processRefunds)) {
-          return;
-        }
-        PosRefundSession.instance.order = receipt;
-        PosRefundSession.instance.splits = [];
-        // go, not push: /pos-refund lives outside the shell. push stacks
-        // the shell nav bar underneath the refund screen's own nav bar.
-        context.go(PosRoutes.refund);
-      },
-    );
-  }
-}
-
-/// Pay-wrapper: Print (full-width, black, top) + Refund / Email (half-width
-/// each, bottom row; Email goes full-width when the sale is not refundable).  Replaces the old single print button.
+/// Pay-wrapper: Print (full-width, black, top) + Email (half-width, bottom
+/// row, right slot). The app has no refunds: staff refund in the MagicPay
+/// portal, so the left slot stays empty and Email keeps its place.
 class _ReceiptsPayWrapper extends StatelessWidget {
   final PosReceiptDetail? receipt;
   final VoidCallback? onPrint;
@@ -543,7 +517,6 @@ class _ReceiptsPayWrapper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool refundable = receipt?.isRefundable ?? false;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         PosReceiptsSpec.printPaddingH,
@@ -562,12 +535,8 @@ class _ReceiptsPayWrapper extends StatelessWidget {
           const SizedBox(height: PosReceiptsSpec.payActionsGap),
           Row(
             children: [
-              // Empty left slot when not refundable keeps Email in place.
-              Expanded(
-                child: refundable
-                    ? _RefundButton(receipt: receipt!)
-                    : const SizedBox.shrink(),
-              ),
+              // Empty left slot keeps Email in place.
+              const Expanded(child: SizedBox.shrink()),
               const SizedBox(width: PosReceiptsSpec.payActionsGap),
               Expanded(
                 child: _HalfOutlinedButton(
@@ -903,7 +872,7 @@ class _EditModeWarningBanner extends StatelessWidget {
 }
 
 /// Totals block for edit mode: shows the standard subtotal/discount/total rows
-/// plus an optional amber "To charge / To refund" line when the delta is non-zero.
+/// plus an optional amber "To charge / Overpaid" line when the delta is non-zero.
 class _EditModeTotals extends StatelessWidget {
   final double subtotal;
   final double discount;
@@ -970,7 +939,7 @@ class _EditModeTotals extends StatelessWidget {
                 Text(
                   delta > 0
                       ? 'To charge ($methodLabel)'
-                      : 'To refund ($methodLabel)',
+                      : 'Overpaid ($methodLabel)',
                   style: loewBold.copyWith(
                     fontSize: 13,
                     color: TextTones.warning,

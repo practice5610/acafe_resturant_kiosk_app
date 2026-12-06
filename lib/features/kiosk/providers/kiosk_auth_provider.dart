@@ -10,6 +10,7 @@ import 'package:acafe_customer/features/kiosk/domain/kiosk_ordering_experience.d
 import 'package:acafe_customer/features/realtime/device_settings_event.dart'
     show parseCategoryColumnsMap;
 import 'package:acafe_customer/helper/api_checker_helper.dart';
+import 'package:acafe_customer/helper/branch_currency.dart';
 
 /// What a device-settings push (or a reconnect reconciliation) did to the
 /// local session. The realtime controller drives navigation off this.
@@ -385,7 +386,8 @@ class KioskAuthProvider extends ChangeNotifier {
       return KioskDeviceSettingsOutcome.signedOut;
     }
 
-    return applyDeviceSettingsFromRealtime(
+    final KioskDeviceSettingsOutcome outcome =
+        await applyDeviceSettingsFromRealtime(
       deviceId: deviceId,
       branchId: branchId,
       category: device['category']?.toString() ?? '',
@@ -418,6 +420,15 @@ class KioskAuthProvider extends ChangeNotifier {
       magicPayPoiDeviceId: _magicPayPoiFrom(device),
       // kiosk_mode is session-local: never seeded from the server.
     );
+    // The branch's charging currency is not part of the change detection
+    // (it never moves the screen); store it as reported, after any branch
+    // switch above has dropped the old branch's one.
+    if (branch is Map) {
+      await BranchCurrency.update(
+          code: _text(branch['currency']),
+          symbol: _text(branch['currency_symbol']));
+    }
+    return outcome;
   }
 
   /// HTTP status of a response OR of the DioException behind a failed one.
@@ -445,6 +456,12 @@ class KioskAuthProvider extends ChangeNotifier {
   static String? _blankToNull(String value) {
     final String v = value.trim();
     return v.isEmpty ? null : v;
+  }
+
+  /// A payload string, or null when absent/blank.
+  static String? _text(dynamic value) {
+    final String t = (value ?? '').toString().trim();
+    return t.isEmpty ? null : t;
   }
 
   static int? _asInt(dynamic value) =>
@@ -513,6 +530,8 @@ class KioskAuthProvider extends ChangeNotifier {
             ? KioskTheme.fromJson(device['theme'])
             : null,
         magicPayPoiDeviceId: _magicPayPoiFrom(device),
+        branchCurrency: _text(branch['currency']),
+        branchCurrencySymbol: _text(branch['currency_symbol']),
         // A fresh device login always opens as the device's admin category:
         // reset the session-local kiosk flag so a previous session's switch
         // (left in this browser's storage) never carries into a new login.
@@ -578,6 +597,8 @@ class KioskAuthProvider extends ChangeNotifier {
               ? KioskTheme.fromJson(device['theme'])
               : null,
           magicPayPoiDeviceId: _magicPayPoiFrom(device),
+          branchCurrency: _text(branch['currency']),
+          branchCurrencySymbol: _text(branch['currency_symbol']),
           // kiosk_mode is session-local: a reload re-opens as admin category.
         );
         _syncImageGate();

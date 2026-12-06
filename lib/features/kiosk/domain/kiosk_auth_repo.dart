@@ -7,6 +7,7 @@ import 'package:acafe_customer/data/datasource/remote/dio/dio_client.dart';
 import 'package:acafe_customer/data/datasource/remote/exception/api_error_handler.dart';
 import 'package:acafe_customer/common/models/api_response_model.dart';
 import 'package:acafe_customer/common/models/kiosk_theme.dart';
+import 'package:acafe_customer/helper/branch_currency.dart';
 import 'package:acafe_customer/utill/app_constants.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -22,7 +23,10 @@ class KioskAuthRepo {
   final DioClient dioClient;
   final SharedPreferences sharedPreferences;
 
-  KioskAuthRepo({required this.dioClient, required this.sharedPreferences});
+  KioskAuthRepo({required this.dioClient, required this.sharedPreferences}) {
+    // Prices show the branch's charging currency from the first frame.
+    BranchCurrency.attach(sharedPreferences);
+  }
 
   Future<ApiResponseModel> login(String username, String password) async {
     try {
@@ -78,6 +82,10 @@ class KioskAuthRepo {
     // MagicPay terminal id. null = the payload did not carry it (leave the
     // stored value); '' = carried as null/blank (no MagicPay: clear it).
     String? magicPayPoiDeviceId,
+    // The currency the branch charges in (device/me `branch.currency` /
+    // `branch.currency_symbol`). Null = not reported: leave what is stored.
+    String? branchCurrency,
+    String? branchCurrencySymbol,
   }) async {
     final previousBranch = getBranchId();
     await sharedPreferences.setString(AppConstants.token, token);
@@ -152,6 +160,14 @@ class KioskAuthRepo {
             AppConstants.kioskMagicPayPoiDeviceId, poi);
       }
     }
+    if (previousBranch != branchId &&
+        previousBranch != null &&
+        branchCurrency == null) {
+      // Another branch may charge in another currency; don't carry it over.
+      await BranchCurrency.clear();
+    }
+    await BranchCurrency.update(
+        code: branchCurrency, symbol: branchCurrencySymbol);
     // Refresh dio headers so the new token + branch take effect immediately.
     await dioClient.updateHeader(getToken: token);
   }
@@ -373,6 +389,8 @@ class KioskAuthRepo {
     await sharedPreferences.remove(AppConstants.kioskCategoryColumns);
     await sharedPreferences.remove(AppConstants.kioskTheme);
     await sharedPreferences.remove(AppConstants.kioskMagicPayPoiDeviceId);
+    await sharedPreferences.remove(AppConstants.kioskOpenPaymentRef);
+    await BranchCurrency.clear();
     // Session-scoped now (sessionStorage); also drop any value an older build
     // left in SharedPreferences so a stale flag can never resurrect kiosk mode.
     _writeSessionKioskMode(false);

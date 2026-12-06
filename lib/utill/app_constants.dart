@@ -37,12 +37,16 @@ class AppConstants {
   // MagicPay card terminal (US branch). Device-token auth; the terminal id is
   // read server-side from the device row, never sent from the app.
   static const String kioskPaymentStartUri = '/api/v1/kiosk/payment/start';
+  // The server's total for the cart, asked before the card is charged.
+  static const String kioskOrderQuoteUri = '/api/v1/kiosk/order/quote';
   static const String kioskPaymentStatusUri = '/api/v1/kiosk/payment/status';
   static const String kioskPaymentCancelUri = '/api/v1/kiosk/payment/cancel';
+  // This device's latest open (or just approved) card payment: a kiosk that
+  // restarted or lost its network resumes it instead of charging again.
+  static const String kioskPaymentCurrentUri = '/api/v1/kiosk/payment/current';
   static const String kioskPaymentRecordUri = '/api/v1/kiosk/payment/record';
   static const String kioskPaymentReconcileUri =
       '/api/v1/kiosk/payment/reconcile';
-  static const String kioskPaymentRefundUri = '/api/v1/kiosk/payment/refund';
   // POS ⇄ Kiosk: into kiosk mode (staff permission), back to POS (staff PIN).
   static const String kioskDeviceModeKioskUri = '/api/v1/kiosk/device/mode/kiosk';
   static const String kioskDeviceModePosUri = '/api/v1/kiosk/device/mode/pos';
@@ -125,13 +129,6 @@ class AppConstants {
   // Receipt (Family 6) — send or print a receipt after any POS payment.
   static const String receiptSendUri =
       '/api/v1/customer/order/receipt/send';
-  // Refunds (Family 7) — two-step create → confirm lifecycle.
-  static const String refundCreateUri =
-      '/api/v1/customer/order/refund/create';
-  static const String refundConfirmUri =
-      '/api/v1/customer/order/refund/confirm';
-  static const String refundListUri =
-      '/api/v1/customer/order/refund/list';
   // Invoice (Family 4) — additive endpoints.
   static const String invoiceCreateUri =
       '/api/v1/customer/order/invoice/create';
@@ -223,6 +220,14 @@ class AppConstants {
   /// This device's MagicPay terminal (POI) id, from the device payload. Absent
   /// = no MagicPay (every Europe device). Never sent back to the server.
   static const String kioskMagicPayPoiDeviceId = 'kiosk_magicpay_poi_device_id';
+  /// The currency the branch CHARGES in (`branch.currency` / `currency_symbol`
+  /// from device/me). Absent = prices keep the restaurant config's symbol.
+  static const String kioskBranchCurrency = 'kiosk_branch_currency';
+  static const String kioskBranchCurrencySymbol = 'kiosk_branch_currency_symbol';
+  /// The card payment this device started and has not finished handling yet
+  /// (its payment/start reference). Survives a crash/restart, so the payment
+  /// screen resumes that sale instead of charging again (D3 / F5).
+  static const String kioskOpenPaymentRef = 'kiosk_open_payment_ref';
   /// A POS till temporarily serving as a kiosk. SESSION-SCOPED: this key lives
   /// in the browser's `sessionStorage` (see [KioskAuthRepo]), NOT
   /// SharedPreferences/localStorage. A POS⇄Kiosk switch is temporary, so it

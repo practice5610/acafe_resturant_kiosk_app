@@ -69,7 +69,7 @@ class _ConfirmChangesModal extends StatelessWidget {
     if (delta.abs() < 0.005) return 'Save changes';
     final abs = delta.abs();
     final formatted = PosHomeSpec.formatPrice(abs);
-    return delta > 0 ? 'Charge $formatted' : 'Refund $formatted';
+    return delta > 0 ? 'Charge $formatted' : 'Save changes';
   }
 
   String get _bodyText {
@@ -87,8 +87,8 @@ class _ConfirmChangesModal extends StatelessWidget {
           'original payment method ($method).';
     } else {
       return 'Receipt #${receipt.receiptNumber} will be updated to '
-          '$newFmt. The difference of $absDelta will be refunded to the '
-          'original payment method ($method).';
+          '$newFmt. The app does not refund the difference of $absDelta; '
+          'a manager can refund it in the MagicPay portal ($method).';
     }
   }
 

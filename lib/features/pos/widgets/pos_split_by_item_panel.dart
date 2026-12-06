@@ -61,10 +61,6 @@ class PosSplitByItemPanel extends StatelessWidget {
   /// items show as inert "Paid" rows (frame 16).
   final List<PosSplitByItemGroup> groups;
 
-  /// Opens the refund of one paid group; only groups that can be refunded
-  /// ([PosSplitByItemGroup.refundable]) get the Refund pill.
-  final ValueChanged<PosSplitByItemGroup>? onRefund;
-
   /// A payment has been taken but not saved yet: the pick and method are
   /// what was charged, so rows and PAY WITH are inert.
   final bool locked;
@@ -86,7 +82,6 @@ class PosSplitByItemPanel extends StatelessWidget {
     this.tip = 0,
     this.amountOf,
     this.groups = const [],
-    this.onRefund,
     this.locked = false,
     this.fill = false,
   });
@@ -143,9 +138,6 @@ class PosSplitByItemPanel extends StatelessWidget {
                   ? 'Card payment successful'
                   : 'Cash payment successful',
               amount: g.paidAmount,
-              onRefund: onRefund != null && g.refundable
-                  ? () => onRefund!(g)
-                  : null,
             ),
           ],
           const SizedBox(height: gap),

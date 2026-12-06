@@ -24,23 +24,40 @@ class PosWaitingCard extends StatelessWidget {
   /// answered. See [PosWaitingCard] docs on why that gap exists.
   final bool cancelling;
 
+  /// MagicPay gave no final answer within ~2.5 min: the result is being
+  /// checked at a slower pace (F8). Nothing will be charged again.
+  final bool checking;
+
+  /// Our payment reference, shown while [checking] so staff can find it.
+  final String? reference;
+
   const PosWaitingCard({
     super.key,
     required this.amountDue,
     required this.onCancel,
     this.cancelling = false,
+    this.checking = false,
+    this.reference,
   });
 
   @override
   Widget build(BuildContext context) {
     return PosPaymentStatusCard(
       indicator: const PosWaitingDots(),
-      heading: 'Waiting for payment...',
+      heading: checking ? 'Checking your payment...' : 'Waiting for payment...',
+      subheading: checking
+          ? 'Do not charge again.'
+              '${reference == null ? '' : ' Ref $reference'}'
+          : null,
       amountDue: amountDue,
       actions: [
         Expanded(
           child: PosPaymentCardButton(
-            label: cancelling ? 'Cancelling...' : 'Cancel Transaction',
+            label: cancelling
+                ? 'Cancelling...'
+                : checking
+                    ? 'Stop checking'
+                    : 'Cancel Transaction',
             onTap: onCancel,
             insideStroke: true,
           ),

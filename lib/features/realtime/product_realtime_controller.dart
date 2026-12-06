@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:acafe_customer/features/kiosk/domain/payment_activity.dart';
 import 'package:acafe_customer/common/models/api_response_model.dart';
 import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:acafe_customer/common/reposotories/product_repo.dart';
@@ -221,6 +222,12 @@ class ProductRealtimeController {
 
   /// Shared tail for both push and reconnect-reconciliation paths.
   Future<void> _applyOutcome(KioskDeviceSettingsOutcome outcome) async {
+    if (outcome != KioskDeviceSettingsOutcome.applied &&
+        outcome != KioskDeviceSettingsOutcome.ignored) {
+      // Each of these moves the screen or empties the cart. Never in the
+      // middle of a card payment (I3): wait until its outcome is handled.
+      await PaymentActivity.idle();
+    }
     switch (outcome) {
       case KioskDeviceSettingsOutcome.signedOut:
         await _signOut();
