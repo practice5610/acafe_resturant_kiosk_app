@@ -26,6 +26,8 @@ class ProductProvider extends DataSyncProvider {
   int? _quantity = 1;
   List<bool> _addOnActiveList = [];
   List<int?> _addOnQtyList = [];
+  // The product the add-on lists above were built for: setAddOnQuantity reads each add-on's limit from it.
+  Product? _addOnProduct;
   int popularOffset = 1;
   final int _cartIndex = -1;
   final List<String> _productTypeList = ['all', 'non_veg', 'veg'];
@@ -231,6 +233,7 @@ class ProductProvider extends DataSyncProvider {
 
 
   void initData(Product? product, CartModel? cart) {
+    _addOnProduct = product;
     _selectedVariations = [];
     _addOnQtyList = [];
     _addOnActiveList = [];
@@ -301,8 +304,19 @@ class ProductProvider extends DataSyncProvider {
     }
   }
 
+  /// Whether one more portion of the add-on at [index] is allowed: false once
+  /// it holds the admin's "Max qty". No limit set means always true.
+  bool canAddMoreOfAddOn(int index) {
+    final List<AddOns>? addOns = _addOnProduct?.addOns;
+    if (addOns == null || index < 0 || index >= addOns.length) return true;
+    final int? max = addOns[index].maxQuantity;
+    return max == null || (_addOnQtyList[index] ?? 1) < max;
+  }
+
   void setAddOnQuantity(bool isIncrement, int index) {
     if (isIncrement) {
+      // The + stops at the limit. The server refuses anything over it too.
+      if (!canAddMoreOfAddOn(index)) return;
       _addOnQtyList[index] = _addOnQtyList[index]! + 1;
     } else {
       _addOnQtyList[index] = _addOnQtyList[index]! - 1;

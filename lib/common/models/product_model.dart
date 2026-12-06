@@ -635,10 +635,11 @@ class AddOns {
   String? _image;
   bool _isDefault = false;
   bool? _allowQuantity;
+  int? _maxQuantity;
   List<ProductTag> _allergens = const [];
 
   AddOns({int? id, String? name, double? price, String? createdAt, String? updatedAt, double? tax, String? image,
-        bool isDefault = false, List<ProductTag> allergens = const [], bool? allowQuantity}) {
+        bool isDefault = false, List<ProductTag> allergens = const [], bool? allowQuantity, int? maxQuantity}) {
     _allergens = allergens;
     _id = id;
     _name = name;
@@ -648,6 +649,7 @@ class AddOns {
     _tax = tax;
     _image = image;
     _allowQuantity = allowQuantity;
+    _maxQuantity = maxQuantity;
     _isDefault = isDefault;
   }
 
@@ -667,6 +669,10 @@ class AddOns {
   /// Admin's "Allow quantity" choice. Null when the API did not send one, and
   /// the group's selection type decides — see [AddOnGroup.showsStepper].
   bool? get allowQuantity => _allowQuantity;
+
+  /// Most portions of this add-on on one line. Null means no limit (also what
+  /// older servers send), so nothing changes until an admin sets one.
+  int? get maxQuantity => _maxQuantity;
 
   List<ProductTag> get allergens => _allergens;
 
@@ -689,6 +695,8 @@ class AddOns {
     _allowQuantity = json['allow_quantity'] == null
         ? null
         : json['allow_quantity'] == true || '${json['allow_quantity']}' == '1';
+    final int? max = int.tryParse('${json['max_quantity']}');
+    _maxQuantity = max != null && max >= 1 ? max : null;
     _allergens = _readAllergens(json['allergens']);
   }
 
@@ -703,6 +711,7 @@ class AddOns {
     data['image'] = _image;
     data['is_default'] = _isDefault;
     if (_allowQuantity != null) data['allow_quantity'] = _allowQuantity;
+    if (_maxQuantity != null) data['max_quantity'] = _maxQuantity;
     if (_allergens.isNotEmpty) {
       data['allergens'] = _allergens.map((t) => t.toJson()).toList();
     }
