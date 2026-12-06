@@ -1,3 +1,4 @@
+import 'package:acafe_customer/common/widgets/add_on_cap_fade.dart';
 import 'package:acafe_customer/common/models/cart_model.dart';
 import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:acafe_customer/common/providers/product_provider.dart';
@@ -1311,31 +1312,18 @@ class _AddOnsSection extends StatelessWidget {
                               ? (productProvider.addOnQtyList[index] ?? 1)
                               : 1;
                       final bool isDefault = addon.isDefault;
-                      return _AddOnCard(
-                        width: cardWidth,
-                        name: addon.name ?? '',
-                        priceDelta: addon.effectivePrice,
-                        selected: selected,
-                        isDefault: isDefault,
-                        quantity: quantity,
-                        showQuantity: selected && group.showsStepper(addon),
-                        onTap: () {
-                          if (isDefault) return;
-                          productProvider.toggleAddOnInGroup(
-                            index: index,
-                            isSingle: group.isSingle,
-                            groupIndexes: groupIndexes,
-                            isRequired: group.isRequired,
-                            maxSelect: group.max,
-                            defaultIndexes: defaultIndexes,
-                          );
-                        },
-                        onIncrement: () =>
-                            productProvider.setAddOnQuantity(true, index),
-                        onDecrement: () {
-                          if (quantity > 1) {
-                            productProvider.setAddOnQuantity(false, index);
-                          } else {
+                      return AddOnCapFade(
+                        blocked: productProvider.isAddOnBlocked(product, group, addon),
+                        child: _AddOnCard(
+                          width: cardWidth,
+                          name: addon.name ?? '',
+                          priceDelta: addon.effectivePrice,
+                          selected: selected,
+                          isDefault: isDefault,
+                          quantity: quantity,
+                          showQuantity: selected && group.showsStepper(addon),
+                          onTap: () {
+                            if (isDefault) return;
                             productProvider.toggleAddOnInGroup(
                               index: index,
                               isSingle: group.isSingle,
@@ -1344,9 +1332,25 @@ class _AddOnsSection extends StatelessWidget {
                               maxSelect: group.max,
                               defaultIndexes: defaultIndexes,
                             );
-                          }
-                        },
-                      );
+                          },
+                          onIncrement: () =>
+                              productProvider.setAddOnQuantity(true, index),
+                          onDecrement: () {
+                            if (quantity > 1) {
+                              productProvider.setAddOnQuantity(false, index);
+                            } else {
+                              productProvider.toggleAddOnInGroup(
+                                index: index,
+                                isSingle: group.isSingle,
+                                groupIndexes: groupIndexes,
+                                isRequired: group.isRequired,
+                                maxSelect: group.max,
+                                defaultIndexes: defaultIndexes,
+                              );
+                            }
+                          },
+                        ),
+);
                     }),
               ],
             );

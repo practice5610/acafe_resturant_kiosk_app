@@ -735,6 +735,29 @@ class AddOnGroup {
 
   bool get isSingle => selectionType == 'single';
 
+  /// Whether Max is reached. Included (default) add-ons do not count.
+  bool isAtMax(Set<int> selectedIds) =>
+      !isSingle &&
+      (max ?? 0) > 0 &&
+      addons.where((a) => !a.isDefault && selectedIds.contains(a.id)).length >=
+          max!;
+
+  /// Whether [addon] cannot be added to [selectedIds] because Max is reached.
+  bool blocks(AddOns addon, Set<int> selectedIds) =>
+      !addon.isDefault &&
+      !selectedIds.contains(addon.id) &&
+      isAtMax(selectedIds);
+
+  /// How many options Required / Min ask for.
+  int get minimum => !(isRequired || min > 0)
+      ? 0
+      : (isSingle || min < 1 ? 1 : min);
+
+  /// Defaults satisfy Min: the product comes with them.
+  bool meetsMin(Set<int> selectedIds) =>
+      addons.where((a) => a.isDefault || selectedIds.contains(a.id)).length >=
+      minimum;
+
   /// Whether a selected [addon] gets a plus/minus stepper. A default never
   /// does; otherwise the admin's flag wins, and without one only
   /// multiple-choice groups have it.

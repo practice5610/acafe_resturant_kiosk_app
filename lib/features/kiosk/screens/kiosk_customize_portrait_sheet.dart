@@ -378,32 +378,33 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                   ? (pp.addOnQtyList[index] ?? 1)
                   : 1;
               final bool counter = selected && group.showsStepper(addon);
-              return _SheetOptionTile(
-                u: u,
-                imageGrid: imageGrid,
-                image: imageOf(addon),
-                label: addon.name ?? '',
-                price: _sheetPrice(context, addon.effectivePrice),
-                allergens: _optionAllergens(context, addon.allergens),
-                selected: selected,
-                quantity: counter ? qty : null,
-                onIncrement: () => pp.setAddOnQuantity(true, index),
-                onDecrement: () {
-                  if (qty > 1) {
-                    pp.setAddOnQuantity(false, index);
-                  } else {
-                    _trackSheetAddOn(context, false, addon);
+              return AddOnCapFade(
+                blocked: pp.isAddOnBlocked(product, group, addon),
+                child: _SheetOptionTile(
+                  u: u,
+                  imageGrid: imageGrid,
+                  image: imageOf(addon),
+                  label: addon.name ?? '',
+                  price: _sheetPrice(context, addon.effectivePrice),
+                  allergens: _optionAllergens(context, addon.allergens),
+                  selected: selected,
+                  quantity: counter ? qty : null,
+                  onIncrement: () => pp.setAddOnQuantity(true, index),
+                  onDecrement: () {
+                    if (qty > 1) {
+                      pp.setAddOnQuantity(false, index);
+                    } else {
+                      _trackSheetAddOn(context, false, addon);
+                      toggle(index);
+                    }
+                  },
+                  onTap: () {
+                    if (addon.isDefault) return;
+                    _trackSheetAddOn(context, !selected, addon);
                     toggle(index);
-                  }
-                },
-                onTap: () {
-                  if (addon.isDefault) return;
-                  // With a stepper, − removes it. Without one, a second tap does.
-                  if (counter && !group.isSingle) return;
-                  _trackSheetAddOn(context, !selected, addon);
-                  toggle(index);
-                },
-              );
+                  },
+                ),
+);
             }),
       ];
     }

@@ -430,6 +430,20 @@ class ProductProvider extends DataSyncProvider {
   }
 
 
+  /// The ids of [group]'s add-ons currently selected on [product].
+  Set<int> selectedAddOnIds(Product product, AddOnGroup group) => {
+        for (final addon in group.addons)
+          if (addon.id != null && _isAddOnOn(product.indexOfAddOn(addon.id)))
+            addon.id!,
+      };
+
+  bool _isAddOnOn(int? index) =>
+      index != null && index < _addOnActiveList.length && _addOnActiveList[index];
+
+  /// Whether [addon] is unavailable because its group is at Max.
+  bool isAddOnBlocked(Product product, AddOnGroup group, AddOns addon) =>
+      group.blocks(addon, selectedAddOnIds(product, group));
+
   bool checkStock(Product product, {int? quantity}){
     int? stock;
     if(product.branchProduct?.stockType != 'unlimited' && product.branchProduct?.stock != null && product.branchProduct?.soldQuantity != null){

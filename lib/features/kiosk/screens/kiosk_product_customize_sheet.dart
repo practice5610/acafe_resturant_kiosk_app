@@ -1,3 +1,4 @@
+import 'package:acafe_customer/common/widgets/add_on_cap_fade.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -3005,29 +3006,47 @@ class _GroupedAddOnCards extends StatelessWidget {
                     ? (productProvider.addOnQtyList[index] ?? 1)
                     : 1;
                 final bool isDefault = addon.isDefault;
-                return _AddOnCard(
-                  width: cardWidth,
-                  height: cardHeight,
-                  rectangular: rect,
-                  name: addon.name ?? '',
-                  priceDelta: addon.effectivePrice,
-                  image: _choiceImageUrl(_addonImageUrl(context, addon)),
-                  showImage: showImage,
-                  showPrice: showPrice,
-                  selected: selected,
-                  isDefault: isDefault,
-                  quantity: quantity,
-                  // A locked add-on has no quantity to steer, so it never grows
-                  // a stepper — one is what comes with the product.
-                  showQuantity: selected && group.showsStepper(addon),
-                  reserveQuantity: reserveQuantity,
-                  onIncrement: () =>
-                      productProvider.setAddOnQuantity(true, index),
-                  onDecrement: () {
-                    if (quantity > 1) {
-                      productProvider.setAddOnQuantity(false, index);
-                    } else {
-                      _trackAddOn(context, false, addon);
+                return AddOnCapFade(
+                  blocked: productProvider.isAddOnBlocked(product, group, addon),
+                  child: _AddOnCard(
+                    width: cardWidth,
+                    height: cardHeight,
+                    rectangular: rect,
+                    name: addon.name ?? '',
+                    priceDelta: addon.effectivePrice,
+                    image: _choiceImageUrl(_addonImageUrl(context, addon)),
+                    showImage: showImage,
+                    showPrice: showPrice,
+                    selected: selected,
+                    isDefault: isDefault,
+                    quantity: quantity,
+                    // A locked add-on has no quantity to steer, so it never grows
+                    // a stepper — one is what comes with the product.
+                    showQuantity: selected && group.showsStepper(addon),
+                    reserveQuantity: reserveQuantity,
+                    onIncrement: () =>
+                        productProvider.setAddOnQuantity(true, index),
+                    onDecrement: () {
+                      if (quantity > 1) {
+                        productProvider.setAddOnQuantity(false, index);
+                      } else {
+                        _trackAddOn(context, false, addon);
+                        productProvider.toggleAddOnInGroup(
+                          index: index,
+                          isSingle: group.isSingle,
+                          groupIndexes: groupIndexes,
+                          isRequired: group.isRequired,
+                          maxSelect: group.max,
+                          defaultIndexes: defaultIndexes,
+                        );
+                      }
+                    },
+                    onTap: () {
+                      // Included with the product: the tap is swallowed here, so
+                      // it never reaches analytics either — a locked card is not
+                      // a selection the customer made.
+                      if (isDefault) return;
+                      _trackAddOn(context, !selected, addon);
                       productProvider.toggleAddOnInGroup(
                         index: index,
                         isSingle: group.isSingle,
@@ -3036,26 +3055,9 @@ class _GroupedAddOnCards extends StatelessWidget {
                         maxSelect: group.max,
                         defaultIndexes: defaultIndexes,
                       );
-                    }
-                  },
-                  onTap: () {
-                    // Included with the product: the tap is swallowed here, so
-                    // it never reaches analytics either — a locked card is not
-                    // a selection the customer made.
-                    if (isDefault) return;
-                    // With a stepper, − removes it. Without one, a second tap does.
-                    if (selected && !group.isSingle && group.showsStepper(addon)) return;
-                    _trackAddOn(context, !selected, addon);
-                    productProvider.toggleAddOnInGroup(
-                      index: index,
-                      isSingle: group.isSingle,
-                      groupIndexes: groupIndexes,
-                      isRequired: group.isRequired,
-                      maxSelect: group.max,
-                      defaultIndexes: defaultIndexes,
-                    );
-                  },
-                );
+                    },
+                  ),
+);
               }),
         ],
       );

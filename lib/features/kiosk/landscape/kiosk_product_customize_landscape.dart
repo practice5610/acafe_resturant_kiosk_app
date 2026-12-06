@@ -845,26 +845,43 @@ class _LandscapeAddOnsStep extends StatelessWidget {
                   ? (productProvider.addOnQtyList[index] ?? 1)
                   : 1;
               final bool isDefault = addon.isDefault;
-              return _AddOnCard(
-                width: fitted,
-                height: fitted,
-                name: addon.name ?? '',
-                priceDelta: addon.effectivePrice,
-                image: _choiceImageUrl(_addonImageUrl(context, addon)),
-                showImage: showImage,
-                showPrice: true,
-                selected: selected,
-                isDefault: isDefault,
-                quantity: quantity,
-                showQuantity: selected && group.showsStepper(addon),
-                reserveQuantity: true,
-                onIncrement: () =>
-                    productProvider.setAddOnQuantity(true, index),
-                onDecrement: () {
-                  if (quantity > 1) {
-                    productProvider.setAddOnQuantity(false, index);
-                  } else {
-                    _trackAddOn(context, false, addon);
+              return AddOnCapFade(
+                blocked: productProvider.isAddOnBlocked(product, group, addon),
+                child: _AddOnCard(
+                  width: fitted,
+                  height: fitted,
+                  name: addon.name ?? '',
+                  priceDelta: addon.effectivePrice,
+                  image: _choiceImageUrl(_addonImageUrl(context, addon)),
+                  showImage: showImage,
+                  showPrice: true,
+                  selected: selected,
+                  isDefault: isDefault,
+                  quantity: quantity,
+                  showQuantity: selected && group.showsStepper(addon),
+                  reserveQuantity: true,
+                  onIncrement: () =>
+                      productProvider.setAddOnQuantity(true, index),
+                  onDecrement: () {
+                    if (quantity > 1) {
+                      productProvider.setAddOnQuantity(false, index);
+                    } else {
+                      _trackAddOn(context, false, addon);
+                      productProvider.toggleAddOnInGroup(
+                        index: index,
+                        isSingle: group.isSingle,
+                        groupIndexes: groupIndexes,
+                        isRequired: group.isRequired,
+                        maxSelect: group.max,
+                        defaultIndexes: defaultIndexes,
+                      );
+                    }
+                  },
+                  onTap: () {
+                    // Included with the product: inert, exactly as portrait
+                    // treats a default add-on.
+                    if (isDefault) return;
+                    _trackAddOn(context, !selected, addon);
                     productProvider.toggleAddOnInGroup(
                       index: index,
                       isSingle: group.isSingle,
@@ -873,25 +890,9 @@ class _LandscapeAddOnsStep extends StatelessWidget {
                       maxSelect: group.max,
                       defaultIndexes: defaultIndexes,
                     );
-                  }
-                },
-                onTap: () {
-                  // Included with the product: inert, exactly as portrait
-                  // treats a default add-on.
-                  if (isDefault) return;
-                  // With a stepper, − removes it. Without one, a second tap does.
-                  if (selected && !group.isSingle && group.showsStepper(addon)) return;
-                  _trackAddOn(context, !selected, addon);
-                  productProvider.toggleAddOnInGroup(
-                    index: index,
-                    isSingle: group.isSingle,
-                    groupIndexes: groupIndexes,
-                    isRequired: group.isRequired,
-                    maxSelect: group.max,
-                    defaultIndexes: defaultIndexes,
-                  );
-                },
-              );
+                  },
+                ),
+);
             }),
       ],
     );

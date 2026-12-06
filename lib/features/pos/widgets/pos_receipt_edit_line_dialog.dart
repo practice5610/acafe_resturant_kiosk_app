@@ -1,3 +1,5 @@
+import 'package:acafe_customer/helper/custom_snackbar_helper.dart';
+import 'package:acafe_customer/common/widgets/add_on_cap_fade.dart';
 import 'package:acafe_customer/common/models/cart_model.dart';
 import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_cart_totals.dart';
@@ -216,13 +218,33 @@ class _EditLineScreenState extends State<_EditLineScreen> {
   }
 
   void _toggleAddon(int id) {
+    final AddOnGroup? group = _groupOf(id);
     setState(() {
       if (_selectedAddonIds.contains(id)) {
         _selectedAddonIds.remove(id);
-      } else {
-        _selectedAddonIds.add(id);
+        return;
       }
+      if (group != null) {
+        // A single choice with a rule swaps its pick; a full group stays put.
+        if (group.isSingle && (group.isRequired || group.max != null)) {
+          _selectedAddonIds.removeAll(
+              group.addons.where((a) => !a.isDefault).map((a) => a.id));
+        } else if (group.isAtMax(_selectedAddonIds)) {
+          return;
+        }
+      }
+      _selectedAddonIds.add(id);
     });
+  }
+
+  List<AddOnGroup> get _addOnGroups =>
+      widget.line.product?.effectiveAddOnGroups ?? const [];
+
+  AddOnGroup? _groupOf(int id) {
+    for (final group in _addOnGroups) {
+      if (group.addons.any((a) => a.id == id)) return group;
+    }
+    return null;
   }
 
   /// The same "Add Note" modal the customize screen opens (Figma 1915:14827),
@@ -238,6 +260,19 @@ class _EditLineScreenState extends State<_EditLineScreen> {
   }
 
   void _confirm() {
+    // As the server does: rules apply only when the add-ons changed.
+    final bool changed = _selectedAddonIds.length != _origAddonIds.length ||
+        !_selectedAddonIds.containsAll(_origAddonIds);
+    if (changed) {
+      for (final group in _addOnGroups) {
+        if (!group.meetsMin(_selectedAddonIds)) {
+          showCustomSnackBarHelper(
+              '${group.name ?? ''}: choose at least ${group.minimum}',
+              isError: true);
+          return;
+        }
+      }
+    }
     final edits = _edits;
     Navigator.of(context).pop();
     widget.onConfirm(edits);
@@ -522,12 +557,15 @@ class _AddonSection extends StatelessWidget {
           children: [
             for (final addon in group.addons)
               if (addon.id != null)
-                _OptionTile(
-                  name: addon.name?.trim() ?? '',
-                  price: addon.effectivePrice,
-                  selected: selectedAddonIds.contains(addon.id),
-                  onTap: () => onToggle(addon.id!),
-                  priceSigned: true,
+                AddOnCapFade(
+                  blocked: group.blocks(addon, selectedAddonIds),
+                  child: _OptionTile(
+                    name: addon.name?.trim() ?? '',
+                    price: addon.effectivePrice,
+                    selected: selectedAddonIds.contains(addon.id),
+                    onTap: () => onToggle(addon.id!),
+                    priceSigned: true,
+                  ),
                 ),
           ],
         ),
