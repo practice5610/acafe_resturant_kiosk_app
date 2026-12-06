@@ -1,4 +1,5 @@
 import 'package:acafe_customer/common/widgets/add_on_cap_fade.dart';
+import 'package:acafe_customer/common/widgets/add_on_plus_fade.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -1690,11 +1691,13 @@ class _CardQtyStepper extends StatelessWidget {
   final double k;
   final VoidCallback? onIncrement;
   final VoidCallback? onDecrement;
+  final bool canIncrement;
   const _CardQtyStepper({
     required this.quantity,
     required this.k,
     required this.onIncrement,
     required this.onDecrement,
+    this.canIncrement = true,
   });
 
   @override
@@ -1734,15 +1737,18 @@ class _CardQtyStepper extends StatelessWidget {
           ),
         ),
         SizedBox(width: gap),
-        _StepperButton(
-          width: button,
-          height: button,
-          radius: radius,
-          borderWidth: border,
-          glyphSize: glyph,
-          label: '+',
-          filled: true,
-          onTap: onIncrement,
+        AddOnPlusFade(
+          canIncrement: canIncrement,
+          child: _StepperButton(
+            width: button,
+            height: button,
+            radius: radius,
+            borderWidth: border,
+            glyphSize: glyph,
+            label: '+',
+            filled: true,
+            onTap: onIncrement,
+          ),
         ),
       ],
     );
@@ -3024,6 +3030,7 @@ class _GroupedAddOnCards extends StatelessWidget {
                     // a stepper — one is what comes with the product.
                     showQuantity: selected && group.showsStepper(addon),
                     reserveQuantity: reserveQuantity,
+                    canIncrement: productProvider.canAddMoreOfAddOn(index),
                     onIncrement: () =>
                         productProvider.setAddOnQuantity(true, index),
                     onDecrement: () {
@@ -3103,6 +3110,9 @@ class _AddOnCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onIncrement;
   final VoidCallback? onDecrement;
+
+  /// False once the add-on holds its Max qty: the + is shown faded.
+  final bool canIncrement;
   const _AddOnCard({
     required this.width,
     required this.height,
@@ -3120,6 +3130,7 @@ class _AddOnCard extends StatelessWidget {
     required this.onTap,
     this.onIncrement,
     this.onDecrement,
+    this.canIncrement = true,
   });
 
   @override
@@ -3227,6 +3238,7 @@ class _AddOnCard extends StatelessWidget {
                   k: k,
                   onIncrement: onIncrement,
                   onDecrement: onDecrement,
+                  canIncrement: canIncrement,
                 )
               : null,
         ),
@@ -3342,6 +3354,7 @@ class _AddOnCard extends StatelessWidget {
                                 k: k * 0.6,
                                 onIncrement: onIncrement,
                                 onDecrement: onDecrement,
+                                canIncrement: canIncrement,
                               ),
                             ),
                           )
@@ -3356,6 +3369,7 @@ class _AddOnCard extends StatelessWidget {
                               k: k,
                               onIncrement: onIncrement,
                               onDecrement: onDecrement,
+                              canIncrement: canIncrement,
                             ),
                           ),
                       ],

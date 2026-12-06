@@ -251,6 +251,7 @@ class _ChoicesPopup extends StatelessWidget {
                   quantity: quantity,
                   onDecrement: () => picks.setAddOnQuantity(false, index),
                   onIncrement: () => picks.setAddOnQuantity(true, index),
+                  canIncrement: picks.canAddMoreOfAddOn(index),
                 );
               } else {
                 trailing = _ChoicesSingleCounter(
@@ -258,6 +259,7 @@ class _ChoicesPopup extends StatelessWidget {
                   quantity: quantity,
                   onRemove: remove,
                   onIncrement: () => picks.setAddOnQuantity(true, index),
+                  canIncrement: picks.canAddMoreOfAddOn(index),
                 );
               }
 
@@ -644,11 +646,13 @@ class _ChoicesSingleCounter extends StatelessWidget {
   final int quantity;
   final VoidCallback onRemove;
   final VoidCallback onIncrement;
+  final bool canIncrement;
   const _ChoicesSingleCounter({
     required this.u,
     required this.quantity,
     required this.onRemove,
     required this.onIncrement,
+    this.canIncrement = true,
   });
 
   @override
@@ -667,15 +671,18 @@ class _ChoicesSingleCounter extends StatelessWidget {
             Positioned(
               left: KioskChoicesSpec.singlePlusLeft * u,
               top: KioskChoicesSpec.buttonTop * u,
-              child: _ChoicesStepButton(
-                key: const ValueKey('choices-plus'),
-                u: u,
-                width: KioskChoicesSpec.singleButtonWidth,
-                radius: KioskChoicesSpec.singleButtonRadius,
-                glyph: '+',
-                glyphSize: KioskChoicesSpec.singleGlyph,
-                filled: true,
-                onTap: onIncrement,
+              child: AddOnPlusFade(
+                canIncrement: canIncrement,
+                child: _ChoicesStepButton(
+                  key: const ValueKey('choices-plus'),
+                  u: u,
+                  width: KioskChoicesSpec.singleButtonWidth,
+                  radius: KioskChoicesSpec.singleButtonRadius,
+                  glyph: '+',
+                  glyphSize: KioskChoicesSpec.singleGlyph,
+                  filled: true,
+                  onTap: onIncrement,
+                ),
               ),
             ),
           ],
@@ -689,11 +696,13 @@ class _ChoicesStepper extends StatelessWidget {
   final int quantity;
   final VoidCallback onDecrement;
   final VoidCallback onIncrement;
+  final bool canIncrement;
   const _ChoicesStepper({
     required this.u,
     required this.quantity,
     required this.onDecrement,
     required this.onIncrement,
+    this.canIncrement = true,
   });
 
   @override
@@ -727,7 +736,10 @@ class _ChoicesStepper extends StatelessWidget {
           Positioned(
             right: 0,
             top: KioskChoicesSpec.buttonTop * u,
-            child: button('choices-plus', '+', true, onIncrement),
+            child: AddOnPlusFade(
+              canIncrement: canIncrement,
+              child: button('choices-plus', '+', true, onIncrement),
+            ),
           ),
         ],
       ),

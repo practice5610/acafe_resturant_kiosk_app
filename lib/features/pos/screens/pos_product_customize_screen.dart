@@ -1,5 +1,6 @@
 import 'package:acafe_customer/common/widgets/add_on_cap_fade.dart';
 import 'package:acafe_customer/common/models/cart_model.dart';
+import 'package:acafe_customer/common/widgets/add_on_plus_fade.dart';
 import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:acafe_customer/common/providers/product_provider.dart';
 import 'package:acafe_customer/features/cart/domain/cart_line_matcher.dart';
@@ -1333,6 +1334,8 @@ class _AddOnsSection extends StatelessWidget {
                               defaultIndexes: defaultIndexes,
                             );
                           },
+                          canIncrement:
+                              productProvider.canAddMoreOfAddOn(index),
                           onIncrement: () =>
                               productProvider.setAddOnQuantity(true, index),
                           onDecrement: () {
@@ -1376,6 +1379,9 @@ class _AddOnCard extends StatelessWidget {
   final VoidCallback onIncrement;
   final VoidCallback onDecrement;
 
+  /// False once the add-on holds its Max qty: the + is shown faded.
+  final bool canIncrement;
+
   const _AddOnCard({
     required this.width,
     required this.name,
@@ -1387,6 +1393,7 @@ class _AddOnCard extends StatelessWidget {
     required this.onTap,
     required this.onIncrement,
     required this.onDecrement,
+    this.canIncrement = true,
   });
 
   @override
@@ -1471,7 +1478,10 @@ class _AddOnCard extends StatelessWidget {
                   top: 0,
                   bottom: 0,
                   child: Center(
-                    child: _StepGlyph(label: '+', onTap: onIncrement),
+                    child: AddOnPlusFade(
+                      canIncrement: canIncrement,
+                      child: _StepGlyph(label: '+', onTap: onIncrement),
+                    ),
                   ),
                 ),
               ],

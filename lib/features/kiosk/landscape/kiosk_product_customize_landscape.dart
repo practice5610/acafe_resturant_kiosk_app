@@ -860,6 +860,7 @@ class _LandscapeAddOnsStep extends StatelessWidget {
                   quantity: quantity,
                   showQuantity: selected && group.showsStepper(addon),
                   reserveQuantity: true,
+                  canIncrement: productProvider.canAddMoreOfAddOn(index),
                   onIncrement: () =>
                       productProvider.setAddOnQuantity(true, index),
                   onDecrement: () {
@@ -1596,15 +1597,18 @@ class _LandscapeChoicesModal extends StatelessWidget {
                 loewExtraBold.copyWith(fontSize: m.px(13), color: Colors.black),
           ),
           SizedBox(width: m.px(6)),
-          _StepperButton(
-            width: m.px(26),
-            height: m.px(26),
-            radius: m.px(6),
-            borderWidth: _border(0.791, m.scale),
-            glyphSize: m.px(13),
-            label: '+',
-            filled: true,
-            onTap: () => pp.setAddOnQuantity(true, index),
+          AddOnPlusFade(
+            canIncrement: pp.canAddMoreOfAddOn(index),
+            child: _StepperButton(
+              width: m.px(26),
+              height: m.px(26),
+              radius: m.px(6),
+              borderWidth: _border(0.791, m.scale),
+              glyphSize: m.px(13),
+              label: '+',
+              filled: true,
+              onTap: () => pp.setAddOnQuantity(true, index),
+            ),
           ),
         ],
       );

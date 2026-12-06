@@ -389,6 +389,7 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                   allergens: _optionAllergens(context, addon.allergens),
                   selected: selected,
                   quantity: counter ? qty : null,
+                  canIncrement: pp.canAddMoreOfAddOn(index),
                   onIncrement: () => pp.setAddOnQuantity(true, index),
                   onDecrement: () {
                     if (qty > 1) {
@@ -1009,6 +1010,9 @@ class _SheetOptionTile extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onIncrement;
   final VoidCallback? onDecrement;
+
+  /// False once the add-on holds its Max qty: the + is shown faded.
+  final bool canIncrement;
   const _SheetOptionTile({
     required this.u,
     required this.imageGrid,
@@ -1021,6 +1025,7 @@ class _SheetOptionTile extends StatelessWidget {
     this.allergens = const {},
     this.onIncrement,
     this.onDecrement,
+    this.canIncrement = true,
   });
 
   @override
@@ -1061,27 +1066,31 @@ class _SheetOptionTile extends StatelessWidget {
             : KioskSheetSpacing.tileCounterZone) *
         u;
 
-    Widget zone(String asset, VoidCallback? onTap, {required bool left}) =>
+    Widget zone(String asset, VoidCallback? onTap,
+            {required bool left, bool faded = false}) =>
         Positioned(
           left: left ? 0 : null,
           right: left ? null : 0,
           top: 0,
           bottom: 0,
           width: zoneW,
-          child: KioskTap(
-            onTap: onTap,
-            child: Align(
-              alignment: imageGrid
-                  ? (left ? Alignment.centerLeft : Alignment.centerRight)
-                  : Alignment.center,
-              child: Padding(
-                padding: imageGrid
-                    ? EdgeInsets.symmetric(
-                        horizontal: KioskSheetSpacing.imageSignInset * u)
-                    : EdgeInsets.zero,
-                child: SvgPicture.asset(asset,
-                    width: KioskSheetSpacing.tileSign * u,
-                    height: KioskSheetSpacing.tileSign * u),
+          child: AddOnPlusFade(
+            canIncrement: !faded,
+            child: KioskTap(
+              onTap: onTap,
+              child: Align(
+                alignment: imageGrid
+                    ? (left ? Alignment.centerLeft : Alignment.centerRight)
+                    : Alignment.center,
+                child: Padding(
+                  padding: imageGrid
+                      ? EdgeInsets.symmetric(
+                          horizontal: KioskSheetSpacing.imageSignInset * u)
+                      : EdgeInsets.zero,
+                  child: SvgPicture.asset(asset,
+                      width: KioskSheetSpacing.tileSign * u,
+                      height: KioskSheetSpacing.tileSign * u),
+                ),
               ),
             ),
           ),
@@ -1240,7 +1249,8 @@ class _SheetOptionTile extends StatelessWidget {
           ),
           if (counter) ...[
             zone(Images.kioskSheetMinus, onDecrement, left: true),
-            zone(Images.kioskSheetPlus, onIncrement, left: false),
+            zone(Images.kioskSheetPlus, onIncrement,
+                left: false, faded: !canIncrement),
             Positioned(
               top: KioskSheetSpacing.tileQtyBadgeTop * u,
               right: KioskSheetSpacing.tileQtyBadgeRight * u,
