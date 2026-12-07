@@ -17,7 +17,7 @@ import 'package:provider/provider.dart';
 /// is live the logo takes its own taps, so tapping it never starts an order;
 /// the rest of the screen still does. Inert everywhere except a POS till that
 /// is serving as a kiosk: a real kiosk has no way to the POS at all.
-class KioskStaffExitTrigger extends StatefulWidget {
+class KioskStaffExitTrigger extends StatelessWidget {
   final Widget child;
 
   /// What the third tap does. Defaults to [openKioskStaffExit].
@@ -31,10 +31,31 @@ class KioskStaffExitTrigger extends StatefulWidget {
   static const Duration tapWindow = Duration(milliseconds: 700);
 
   @override
-  State<KioskStaffExitTrigger> createState() => _KioskStaffExitTriggerState();
+  Widget build(BuildContext context) {
+    // Null-safe like PosStaffGate: a screen mounted without the auth provider
+    // (a harness) has no kiosk mode, so the logo stays just a logo.
+    final bool active =
+        Provider.of<KioskAuthProvider?>(context)?.kioskModeActive ?? false;
+    if (!active) return child;
+    return KioskTripleTap(
+      onTriggered: onTriggered ?? () => openKioskStaffExit(context),
+      child: child,
+    );
+  }
 }
 
-class _KioskStaffExitTriggerState extends State<KioskStaffExitTrigger> {
+/// Calls [onTriggered] on three quick taps; fewer, or slower ones, do nothing.
+class KioskTripleTap extends StatefulWidget {
+  final Widget child;
+  final VoidCallback onTriggered;
+  const KioskTripleTap(
+      {super.key, required this.child, required this.onTriggered});
+
+  @override
+  State<KioskTripleTap> createState() => _KioskTripleTapState();
+}
+
+class _KioskTripleTapState extends State<KioskTripleTap> {
   int _taps = 0;
 
   /// Forgets the count once the pause after a tap runs past [tapWindow].
@@ -45,7 +66,7 @@ class _KioskStaffExitTriggerState extends State<KioskStaffExitTrigger> {
     _taps++;
     if (_taps >= KioskStaffExitTrigger.tapsNeeded) {
       _taps = 0;
-      (widget.onTriggered ?? () => openKioskStaffExit(context))();
+      widget.onTriggered();
       return;
     }
     _reset = Timer(KioskStaffExitTrigger.tapWindow, () => _taps = 0);
@@ -59,12 +80,6 @@ class _KioskStaffExitTriggerState extends State<KioskStaffExitTrigger> {
 
   @override
   Widget build(BuildContext context) {
-    // Null-safe like PosStaffGate: a screen mounted without the auth provider
-    // (a harness) has no kiosk mode, so the logo stays just a logo.
-    final bool active =
-        Provider.of<KioskAuthProvider?>(context)?.kioskModeActive ?? false;
-    if (!active) return widget.child;
-
     // Opaque, and the innermost tap recognizer, so a tap on the logo is ours
     // rather than the welcome screen's tap-anywhere.
     return GestureDetector(

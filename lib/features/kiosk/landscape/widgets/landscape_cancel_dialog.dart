@@ -63,11 +63,43 @@ class _LandscapeCancelDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LandscapePopupCard(
+    return LandscapeConfirmCard(
       s: s,
       title: kioskTranslate(
           context, 'landscape_cancel_order_title', 'Cancel your order?'),
       subtitle: _subtitle(context),
+      confirmLabel: kioskTranslate(
+          context, 'landscape_cancel_order_confirm', 'YES, CANCEL'),
+      dismissLabel:
+          kioskTranslate(context, 'landscape_keep_ordering', 'KEEP ORDERING'),
+    );
+  }
+}
+
+/// The B-04 card: close button, title, one line of text, then the outlined
+/// confirm button (pops `true`) beside the filled dismiss button (pops
+/// `false`, like the close button). Shared with "Log out this device?".
+class LandscapeConfirmCard extends StatelessWidget {
+  final double s;
+  final String title;
+  final String subtitle;
+  final String confirmLabel;
+  final String dismissLabel;
+  const LandscapeConfirmCard({
+    super.key,
+    required this.s,
+    required this.title,
+    required this.subtitle,
+    required this.confirmLabel,
+    required this.dismissLabel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LandscapePopupCard(
+      s: s,
+      title: title,
+      subtitle: subtitle,
       bodyTop: _kButtonsTop,
       bottomPadding: _kBottomPadding,
       onClose: () => Navigator.of(context).pop(false),
@@ -77,8 +109,7 @@ class _LandscapeCancelDialog extends StatelessWidget {
             child: LandscapeDialogButton(
               s: s,
               filled: false,
-              label: kioskTranslate(
-                  context, 'landscape_cancel_order_confirm', 'YES, CANCEL'),
+              label: confirmLabel,
               onTap: () => Navigator.of(context).pop(true),
             ),
           ),
@@ -87,8 +118,7 @@ class _LandscapeCancelDialog extends StatelessWidget {
             child: LandscapeDialogButton(
               s: s,
               filled: true,
-              label: kioskTranslate(
-                  context, 'landscape_keep_ordering', 'KEEP ORDERING'),
+              label: dismissLabel,
               onTap: () => Navigator.of(context).pop(false),
             ),
           ),

@@ -57,16 +57,17 @@ class LandscapePopupSpec {
 /// same motion backwards.
 ///
 /// A tap on the scrim and the hardware / on-screen back both pop with `null`,
-/// i.e. "nothing changes". The route owns its focus scope, so keyboard focus
+/// i.e. "nothing changes"; [barrierDismissible] false ignores the scrim. The route owns its focus scope, so keyboard focus
 /// stays inside the pop-up while it is open.
 Future<T?> showLandscapePopup<T>(
   BuildContext context, {
   required String label,
   required WidgetBuilder builder,
+  bool barrierDismissible = true,
 }) {
   return showGeneralDialog<T>(
     context: context,
-    barrierDismissible: true,
+    barrierDismissible: barrierDismissible,
     barrierLabel: label,
     barrierColor: LandscapePopupSpec.scrim,
     transitionDuration: LandscapePopupSpec.duration,

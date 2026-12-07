@@ -21,8 +21,8 @@ import 'package:acafe_customer/features/kiosk/domain/kiosk_deal_repo.dart';
 import 'package:acafe_customer/features/kiosk/landscape/landscape_routes.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_category_rail.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_order_panel.dart';
+import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_popup.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_product_card.dart';
-import 'package:acafe_customer/features/kiosk/widgets/kiosk_logout_button.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_menu_search.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_auth_repo.dart';
@@ -228,7 +228,7 @@ void main() {
       expect(got.height, closeTo(want.height, 1), reason: 'height of $f');
     }
 
-    expectRect(find.byKey(KioskLogoutButton.buttonKey),
+    expectRect(find.byKey(const Key('landscape-logo-logout')),
         const Rect.fromLTWH(40, 35, 170.2, 44.6));
     expectRect(find.byType(KioskMenuSearch),
         const Rect.fromLTWH(806.8, 33.1, 49.8, 49.8));
@@ -279,7 +279,7 @@ void main() {
     expect(third.width, closeTo(first.width, 0.5));
   });
 
-  testWidgets('the logo opens the logout menu, then asks to confirm',
+  testWidgets('three quick taps on the logo ask to log out, fewer do nothing',
       (tester) async {
     tester.view.physicalSize = const Size(1366, 1024);
     tester.view.devicePixelRatio = 1.0;
@@ -289,12 +289,33 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('Logout'), findsNothing);
-    await tester.tap(find.byKey(KioskLogoutButton.buttonKey));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Logout'));
+    final logo = find.byKey(const Key('landscape-logo-logout'));
+    final Offset logoAt = tester.getCenter(logo);
+    await tester.tap(logo);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(logo);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(logo);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Log out this device?'), findsNothing);
+
+    for (int i = 0; i < 3; i++) {
+      await tester.tap(logo);
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+    // An eager fourth tap lands on the scrim and must not close it again.
+    await tester.tapAt(logoAt);
     await tester.pumpAndSettle();
     expect(find.text('Log out this device?'), findsOneWidget);
+    expect(find.text('LOG OUT'), findsOneWidget);
+    // The "Cancel your order?" card: same width, same place.
+    final Rect card = tester.getRect(find.byType(LandscapePopupCard));
+    expect(card, const Rect.fromLTWH(363, 389, 640, 246));
+
+    await tester.tap(find.text('CANCEL'));
+    await tester.pumpAndSettle();
+    expect(find.text('Log out this device?'), findsNothing);
+    expect(find.text('MY ORDER'), findsOneWidget);
   });
 
   group('resize (Phase 3B P1 fix)', () {

@@ -34,6 +34,7 @@ import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_cancel
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_category_rail.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_coupon_dialog.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_language_sheet.dart';
+import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_logout_dialog.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_order_panel.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_product_card.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_scroll_top_fade.dart';
@@ -499,12 +500,17 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// The wordmark carries the staff controls, as on the portrait menu: on a POS
-/// till serving as a kiosk it is the triple-tap way back to POS; everywhere
-/// else a tap opens the unchanged logout dropdown + confirmation.
+/// The wordmark carries the staff controls behind three quick taps, so a
+/// customer never meets them: on a POS till serving as a kiosk the way back to
+/// POS, everywhere else the "Log out this device?" pop-up.
 class _LogoTrigger extends StatelessWidget {
   final double s;
   const _LogoTrigger({required this.s});
+
+  Future<void> _onLogout(BuildContext context) async {
+    final bool confirmed = await showLandscapeLogoutDialog(context, s: s);
+    if (confirmed && context.mounted) await logoutKioskDevice(context);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -517,7 +523,11 @@ class _LogoTrigger extends StatelessWidget {
         context.select<KioskAuthProvider, bool>((a) => a.kioskModeActive);
     return kioskMode
         ? KioskStaffExitTrigger(child: logo)
-        : KioskLogoutButton(child: logo);
+        : KioskTripleTap(
+            key: const Key('landscape-logo-logout'),
+            onTriggered: () => _onLogout(context),
+            child: logo,
+          );
   }
 }
 

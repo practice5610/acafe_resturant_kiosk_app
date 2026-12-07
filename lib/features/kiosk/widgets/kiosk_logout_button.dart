@@ -7,7 +7,22 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-/// The kiosk's only way to sign the device out — the same control POS carries
+/// Signs the device out and returns to the login screen. Callers confirm first.
+Future<void> logoutKioskDevice(BuildContext context) async {
+  // Drop any manager step-up along with the session, the same pairing POS
+  // uses: a grant outliving the sign-in it was granted under would survive
+  // into whoever signs in next.
+  context.read<PosSessionProvider>().lock();
+  await context.read<KioskAuthProvider>().logout();
+  if (!context.mounted) return;
+  // The route guard only re-evaluates on navigation, so a signed-out
+  // session would otherwise keep showing the current screen until the next
+  // tap. Send the device to the login screen explicitly.
+  context.go(RouterHelper.kioskLoginScreen);
+}
+
+/// The portrait kiosk's way to sign the device out (the landscape menu uses a
+/// triple tap on its logo and [logoutKioskDevice]) — the same control POS carries
 /// in its nav bar ([PosAvatar] + a one-item "Logout" dropdown + the
 /// "Log out this terminal?" confirmation), lifted into the kiosk menu
 /// screen's top bar beside search / filter / language.
@@ -48,17 +63,7 @@ class _KioskLogoutButtonState extends State<KioskLogoutButton> {
       compact: true,
     );
     if (confirmed != true || !mounted) return;
-
-    // Drop any manager step-up along with the session, the same pairing POS
-    // uses: a grant outliving the sign-in it was granted under would survive
-    // into whoever signs in next.
-    context.read<PosSessionProvider>().lock();
-    await context.read<KioskAuthProvider>().logout();
-    if (!mounted) return;
-    // The route guard only re-evaluates on navigation, so a signed-out
-    // session would otherwise keep showing the welcome screen until the next
-    // tap. Send the device to the login screen explicitly.
-    context.go(RouterHelper.kioskLoginScreen);
+    await logoutKioskDevice(context);
   }
 
   /// The kiosk has no staff identity either — the avatar names the device or
