@@ -10,6 +10,7 @@ import 'package:acafe_customer/features/kiosk/domain/kiosk_translate.dart';
 import 'package:acafe_customer/features/kiosk/landscape/landscape_menu_spec.dart';
 import 'package:acafe_customer/features/kiosk/screens/kiosk_deal_detail_screen.dart'
     show openKioskCartLine;
+import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_remove_item_dialog.dart';
 import 'package:acafe_customer/features/kiosk/screens/kiosk_order_line_card.dart'
     show KioskLinePriceRow;
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
@@ -45,12 +46,16 @@ class LandscapeOrderLineCard extends StatelessWidget {
   final double s;
   final bool highlighted;
 
+  /// See [confirmLandscapeRemoveLine].
+  final ValueChanged<CartModel>? onRemove;
+
   const LandscapeOrderLineCard({
     super.key,
     required this.cart,
     required this.index,
     required this.s,
     this.highlighted = false,
+    this.onRemove,
   });
 
   @override
@@ -75,7 +80,7 @@ class LandscapeOrderLineCard extends StatelessWidget {
         cartProvider.onUpdateCartQuantity(
             index: index, product: cart.product!, isRemove: true);
       } else {
-        cartProvider.removeFromCart(index);
+        confirmLandscapeRemoveLine(context, cart, onRemove: onRemove);
       }
     }
 

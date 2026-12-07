@@ -17,6 +17,7 @@ import 'package:acafe_customer/features/kiosk/widgets/kiosk_order_note_sheet.dar
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_ui.dart';
 import 'package:acafe_customer/features/kiosk/screens/kiosk_order_line_card.dart';
+import 'package:acafe_customer/features/kiosk/widgets/kiosk_order_line_list.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_upsell_sheet.dart';
 import 'package:acafe_customer/features/splash/providers/splash_provider.dart';
 import 'package:acafe_customer/localization/language_constrants.dart';
@@ -247,8 +248,22 @@ class _CartBody extends StatelessWidget {
                             color: Colors.black),
                       ),
                       SizedBox(height: layout.listGap * s),
-                      if (cartList.isEmpty)
-                        Padding(
+                      KioskOrderLineList(
+                        cartList: cartList,
+                        lineGap: layout.lineGap * s,
+                        lineBuilder: (cart, index, onRemove) =>
+                            KioskOrderLineCard(
+                          s: s,
+                          cart: cart,
+                          index: index,
+                          // Square crop on a wide screen: the portrait one
+                          // makes a single line a third of the viewport, so
+                          // the second item never shows.
+                          imageAspect:
+                              layout.landscape ? 1 : kOrderLineImageAspect,
+                          onRemove: onRemove,
+                        ),
+                        empty: Padding(
                           padding: EdgeInsets.symmetric(vertical: 200 * s),
                           child: Center(
                             child: Text(
@@ -258,30 +273,8 @@ class _CartBody extends StatelessWidget {
                                   fontSize: 64 * s, color: TextTones.secondary),
                             ),
                           ),
-                        )
-                      else
-                        for (int i = 0; i < cartList.length; i++)
-                          if (cartList[i] != null)
-                            Padding(
-                              padding:
-                                  EdgeInsets.only(bottom: layout.lineGap * s),
-                              child: KioskOrderLineCard(
-                                // Keyed on the LINE, not its position. A merge
-                                // (editing line 2 into line 1's milk) shortens
-                                // the list, and an index key would hand the
-                                // surviving card the removed line's state.
-                                key: ValueKey(cartList[i]!.lineId),
-                                s: s,
-                                cart: cartList[i]!,
-                                index: i,
-                                // Square crop on a wide screen: the portrait
-                                // one makes a single line a third of the
-                                // viewport, so the second item never shows.
-                                imageAspect: layout.landscape
-                                    ? 1
-                                    : kOrderLineImageAspect,
-                              ),
-                            ),
+                        ),
+                      ),
                     ],
                   ),
                 ),

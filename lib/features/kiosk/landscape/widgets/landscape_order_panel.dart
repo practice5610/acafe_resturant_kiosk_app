@@ -13,6 +13,7 @@ import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart
 import 'package:acafe_customer/features/kiosk/providers/kiosk_deal_provider.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_order_line_card.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_order_note_dialog.dart';
+import 'package:acafe_customer/features/kiosk/widgets/kiosk_order_line_list.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_trimmed_image.dart';
 import 'package:acafe_customer/features/splash/providers/splash_provider.dart';
@@ -81,12 +82,8 @@ class LandscapeOrderPanel extends StatelessWidget {
                   onCancelOrder: onCancelOrder),
               _Rule(s: s, color: LandscapeMenuSpec.panelBorder),
               Expanded(
-                child: hasItems
-                    ? _ItemList(
-                        s: s,
-                        count: cart.cartList.length,
-                        highlight: highlightIndex)
-                    : _EmptyState(s: s),
+                // Also draws the empty state, once the last card is gone.
+                child: _ItemList(s: s, highlight: highlightIndex),
               ),
               _ComboCard(s: s, onTap: onCombo),
               _Rule(s: s, color: LandscapeMenuSpec.railBorder),
@@ -252,9 +249,8 @@ class _EmptyState extends StatelessWidget {
 /// actually grew (see `landscape_menu_screen.dart`'s `landscapeJustAddedIndex`).
 class _ItemList extends StatefulWidget {
   final double s;
-  final int count;
   final int? highlight;
-  const _ItemList({required this.s, required this.count, this.highlight});
+  const _ItemList({required this.s, this.highlight});
 
   @override
   State<_ItemList> createState() => _ItemListState();
@@ -287,22 +283,26 @@ class _ItemListState extends State<_ItemList> {
   @override
   Widget build(BuildContext context) {
     final cart = Provider.of<CartProvider>(context, listen: false);
-    return ListView.separated(
+    return ListView(
       controller: _controller,
-      padding: EdgeInsets.fromLTRB(
-          8 * widget.s, 16.5 * widget.s, 4 * widget.s, 12 * widget.s),
-      itemCount: widget.count,
-      separatorBuilder: (_, __) => SizedBox(height: 8 * widget.s),
-      itemBuilder: (context, index) {
-        final line = cart.cartList[index];
-        if (line == null) return const SizedBox.shrink();
-        return LandscapeOrderLineCard(
-          cart: line,
-          index: index,
-          s: widget.s,
-          highlighted: widget.highlight == index,
-        );
-      },
+      padding: EdgeInsets.zero,
+      children: [
+        KioskOrderLineList(
+          cartList: cart.cartList,
+          lineGap: 8 * widget.s,
+          // 12 under the last card: its own 8 gap + 4.
+          padding: EdgeInsets.fromLTRB(
+              8 * widget.s, 16.5 * widget.s, 4 * widget.s, 4 * widget.s),
+          lineBuilder: (line, index, onRemove) => LandscapeOrderLineCard(
+            cart: line,
+            index: index,
+            s: widget.s,
+            highlighted: widget.highlight == index,
+            onRemove: onRemove,
+          ),
+          empty: _EmptyState(s: widget.s),
+        ),
+      ],
     );
   }
 }

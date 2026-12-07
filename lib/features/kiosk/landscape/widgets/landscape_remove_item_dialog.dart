@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import 'package:acafe_customer/common/models/cart_model.dart';
+import 'package:acafe_customer/features/cart/providers/cart_provider.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_translate.dart';
 import 'package:acafe_customer/features/kiosk/landscape/landscape_metrics.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_cancel_dialog.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_popup.dart';
 
 /// "Remove this item?" (Figma 2802:2994), asked before the product sheet is
-/// closed with changes on it. Resolves true on REMOVE; KEEP ITEM, the scrim
+/// closed with changes on it and before a cart line is deleted. Resolves true on REMOVE; KEEP ITEM, the scrim
 /// and back all resolve false.
 Future<bool> showLandscapeRemoveItemDialog(
   BuildContext context, {
@@ -52,4 +55,27 @@ Future<bool> showLandscapeRemoveItemDialog(
     ),
   );
   return remove ?? false;
+}
+
+/// Asks, then takes [cart] out of the order. [onRemove] runs just before, so
+/// the list can keep the card on screen while it animates out.
+Future<void> confirmLandscapeRemoveLine(
+  BuildContext context,
+  CartModel cart, {
+  ValueChanged<CartModel>? onRemove,
+}) async {
+  final cartProvider = Provider.of<CartProvider>(context, listen: false);
+  final bool confirmed = await showLandscapeRemoveItemDialog(
+    context,
+    productName: cart.isDeal
+        ? (cart.dealTitle ?? cart.product?.name ?? '')
+        : (cart.product?.name ?? ''),
+  );
+  if (!confirmed) return;
+  // Looked up now: the cart may have changed while the pop-up was open.
+  final int index =
+      cartProvider.cartList.indexWhere((line) => identical(line, cart));
+  if (index < 0) return;
+  onRemove?.call(cart);
+  cartProvider.removeFromCart(index);
 }

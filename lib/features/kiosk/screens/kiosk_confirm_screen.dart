@@ -15,6 +15,7 @@ import 'package:acafe_customer/features/kiosk/domain/kiosk_tip.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_translate.dart';
 import 'package:acafe_customer/features/kiosk/screens/kiosk_checkout_widgets.dart';
 import 'package:acafe_customer/features/kiosk/screens/kiosk_order_line_card.dart';
+import 'package:acafe_customer/features/kiosk/widgets/kiosk_order_line_list.dart';
 import 'package:acafe_customer/features/kiosk/screens/kiosk_order_success_screen.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tip_sheet.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_ui.dart';
@@ -356,17 +357,17 @@ class _ConfirmLineList extends StatelessWidget {
           ),
         ),
         SizedBox(height: layout.titleGap * s),
-        for (int i = 0; i < cartList.length; i++)
-          if (cartList[i] != null)
-            Padding(
-              padding: EdgeInsets.only(bottom: layout.lineGap * s),
-              child: KioskOrderLineCard(
-                s: s,
-                cart: cartList[i]!,
-                index: i,
-                imageAspect: layout.lineImageAspect,
-              ),
-            ),
+        KioskOrderLineList(
+          cartList: cartList,
+          lineGap: layout.lineGap * s,
+          lineBuilder: (cart, index, onRemove) => KioskOrderLineCard(
+            s: s,
+            cart: cart,
+            index: index,
+            imageAspect: layout.lineImageAspect,
+            onRemove: onRemove,
+          ),
+        ),
       ],
     );
   }

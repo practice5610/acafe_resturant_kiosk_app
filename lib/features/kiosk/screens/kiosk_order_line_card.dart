@@ -55,6 +55,10 @@ class KioskOrderLineCard extends StatelessWidget {
   /// see [kOrderLineImageAspect].
   final double imageAspect;
 
+  /// Called when the guest confirms REMOVE, just before the line leaves the
+  /// cart, so the list can keep the card on screen while it animates out.
+  final ValueChanged<CartModel>? onRemove;
+
   const KioskOrderLineCard({
     super.key,
     this.s,
@@ -62,20 +66,29 @@ class KioskOrderLineCard extends StatelessWidget {
     required this.index,
     this.compact = false,
     this.imageAspect = kOrderLineImageAspect,
+    this.onRemove,
   }) : assert(compact || s != null, 'scaled layout requires s');
 
   @override
   Widget build(BuildContext context) {
-    if (compact) return _CompactLineCard(cart: cart, index: index);
+    if (compact) {
+      return _CompactLineCard(cart: cart, index: index, onRemove: onRemove);
+    }
     return _ScaledLineCard(
-        s: s!, cart: cart, index: index, imageAspect: imageAspect);
+        s: s!,
+        cart: cart,
+        index: index,
+        imageAspect: imageAspect,
+        onRemove: onRemove);
   }
 }
 
 class _CompactLineCard extends StatelessWidget {
   final CartModel cart;
   final int index;
-  const _CompactLineCard({required this.cart, required this.index});
+  final ValueChanged<CartModel>? onRemove;
+  const _CompactLineCard(
+      {required this.cart, required this.index, this.onRemove});
 
   @override
   Widget build(BuildContext context) {
@@ -176,7 +189,7 @@ class _CompactLineCard extends StatelessWidget {
                   cartProvider.onUpdateCartQuantity(
                       index: index, product: cart.product!, isRemove: true);
                 } else {
-                  _confirmRemove(context, cart, index);
+                  _confirmRemove(context, cart, index, onRemove);
                 }
               },
               onIncrement: () =>
@@ -198,11 +211,13 @@ class _ScaledLineCard extends StatelessWidget {
   final CartModel cart;
   final int index;
   final double imageAspect;
+  final ValueChanged<CartModel>? onRemove;
   const _ScaledLineCard(
       {required this.s,
       required this.cart,
       required this.index,
-      required this.imageAspect});
+      required this.imageAspect,
+      this.onRemove});
 
   @override
   Widget build(BuildContext context) {
@@ -354,7 +369,7 @@ class _ScaledLineCard extends StatelessWidget {
                           product: cart.product!,
                           isRemove: true);
                     } else {
-                      _confirmRemove(context, cart, index);
+                      _confirmRemove(context, cart, index, onRemove);
                     }
                   },
                   onIncrement: () =>
@@ -654,7 +669,10 @@ class _StepBox extends StatelessWidget {
 
 /// Asks before deleting the line; removes it only on REMOVE.
 Future<void> _confirmRemove(
-    BuildContext context, CartModel cart, int index) async {
+    BuildContext context,
+    CartModel cart,
+    int index,
+    ValueChanged<CartModel>? onRemove) async {
   final cartProvider = Provider.of<CartProvider>(context, listen: false);
   final splash = Provider.of<SplashProvider>(context, listen: false);
   final bool showImages = context.read<KioskAuthProvider>().showImages;
@@ -676,6 +694,7 @@ Future<void> _confirmRemove(
   // Guard: the line may have shifted while the dialog was open.
   if (index < cartProvider.cartList.length &&
       identical(cartProvider.cartList[index], cart)) {
+    onRemove?.call(cart);
     cartProvider.removeFromCart(index);
   }
 }
