@@ -44,4 +44,78 @@ void main() {
     expect(s.fontSize, 10);
     expect(s.color, Colors.red);
   });
+
+  test('customize and cart_success survive the round trip and change equality',
+      () {
+    const json = {
+      'screen': {'bg': '#112233'},
+      'customize': {
+        'steps': {'bg': '#AABBCC', 'text': '#000000'},
+        'option': {'bg': '#FFFFFF'},
+        'option_name': {'font': 'Inter', 'size': 12.5},
+      },
+      'cart_success': {
+        'total': {'size': 32.0, 'color': '#010203'}
+      },
+    };
+    final t = KioskTheme.fromJson(json);
+    expect(t.toJson(), json);
+    expect(KioskTheme.fromJson(t.toJson()), t);
+    expect(t, isNot(KioskTheme.fromJson({'screen': {'bg': '#112233'}})));
+    expect(t.isEmpty, isFalse);
+    expect(
+        KioskTheme.fromJson({'cart_success': {'total': {'size': 32}}}).isEmpty,
+        isFalse);
+    // Malformed groups are dropped, never thrown on.
+    expect(
+        KioskTheme.fromJson({
+          'customize': 'x',
+          'cart_success': {'title': {'size': 900, 'font': 'Rubik'}, 'screen': 3}
+        }).isEmpty,
+        isTrue);
+  });
+
+  test('added-to-cart logo stays readable on any saved background', () {
+    const builtIn = Color(0xFF231F20);
+    Color on(String bg) => KioskCartSuccessTheme.fromJson({
+          'screen': {'bg': bg}
+        }).logoColor(builtIn);
+
+    expect(KioskCartSuccessTheme.none.logoColor(builtIn), builtIn);
+    expect(on('#F9F1DF'), builtIn);
+    expect(on('#10302B'), Colors.white);
+    for (int g = 0; g < 256; g++) {
+      final String hex = g.toRadixString(16).padLeft(2, '0');
+      final double a = on('#$hex$hex$hex').computeLuminance() + 0.05;
+      final double b = Color.fromARGB(255, g, g, g).computeLuminance() + 0.05;
+      expect(a > b ? a / b : b / a, greaterThan(4), reason: hex);
+    }
+  });
+
+  test('landscape-only elements follow the shared ones until set', () {
+    KioskCustomizeTheme of(Map<String, dynamic> json) =>
+        KioskCustomizeTheme.fromJson(json);
+    const shared = {
+      'screen': {'bg': '#10302B'},
+      'steps': {'bg': '#F2C14E', 'text': '#010203'},
+    };
+    final t = of(shared);
+    expect(t.panelFill, const Color(0xFF10302B));
+    expect(t.quantityInk, const Color(0xFFF2C14E));
+    expect(t.quantityOnInk, const Color(0xFF010203));
+    expect(t.toJson(), shared); // followed, never stored
+
+    final own = of({
+      ...shared,
+      'panel': {'bg': '#FFFFFF'},
+      'quantity': {'bg': '#000000', 'text': '#FFFFFF'},
+    });
+    expect(own.panelFill, const Color(0xFFFFFFFF));
+    expect(own.quantityInk, const Color(0xFF000000));
+    expect(own.quantityOnInk, const Color(0xFFFFFFFF));
+
+    expect(KioskCustomizeTheme.none.panelFill, isNull);
+    expect(KioskCustomizeTheme.none.quantityInk, isNull);
+    expect(KioskCustomizeTheme.none.quantityOnInk, isNull);
+  });
 }

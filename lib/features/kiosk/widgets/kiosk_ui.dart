@@ -411,11 +411,15 @@ class KioskBackButton extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? fallback;
 
+  /// Outline and arrow.
+  final Color color;
+
   const KioskBackButton({
     super.key,
     required this.s,
     this.onTap,
     this.fallback,
+    this.color = Colors.black,
   });
 
   /// Rendered diameter at chrome scale [s].
@@ -440,7 +444,7 @@ class KioskBackButton extends StatelessWidget {
         color: Colors.transparent,
         shape: CircleBorder(
           side: BorderSide(
-              color: Colors.black, width: KioskChromeSpec.backBorderWidth(bs)),
+              color: color, width: KioskChromeSpec.backBorderWidth(bs)),
         ),
         clipBehavior: Clip.antiAlias,
         child: SizedBox(
@@ -449,7 +453,7 @@ class KioskBackButton extends StatelessWidget {
           child: Icon(
             Icons.arrow_back_ios_new,
             size: KioskChromeSpec.backIcon * bs,
-            color: Colors.black,
+            color: color,
           ),
         ),
       ),

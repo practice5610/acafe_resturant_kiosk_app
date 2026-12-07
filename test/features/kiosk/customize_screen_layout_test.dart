@@ -17,6 +17,7 @@ import 'package:acafe_customer/features/kiosk/screens/kiosk_product_customize_sh
 import 'package:acafe_customer/features/splash/domain/reposotories/splash_repo.dart';
 import 'package:acafe_customer/features/splash/providers/splash_provider.dart';
 import 'package:acafe_customer/main.dart' show navigatorKey;
+import 'package:acafe_customer/features/kiosk/theme/kiosk_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -533,11 +534,11 @@ void main() {
       );
     }
 
+    // Wide windows only: a portrait kiosk draws the Figma 2660 sheet instead.
     for (final Size viewport in [
       const Size(1512, 905),
       const Size(1920, 1080),
       const Size(2560, 1440),
-      const Size(1080, 1920),
     ]) {
       await pumpScreen(tester, viewport,
           stepFlow: true, product: addOnsOnly());
@@ -560,10 +561,10 @@ void main() {
           reason: 'the panel ran to ${panel.bottom}, under a bar at '
               '${bar.top} at ${viewport.width}x${viewport.height}');
 
-      final Rect first = tester.getRect(find.text('TEST ADDON 1'));
+      final Rect first = tester.getRect(find.text('Test Addon 1'));
       final ScrollableState grid = tester.state(find
-          .descendant(of: find.byType(RawScrollbar), matching: find.byType(Scrollable))
-          .last);
+          .ancestor(of: find.text('Test Addon 1'), matching: find.byType(Scrollable))
+          .first);
       // Fills (Figma 2305-13161): the panel runs down to the action bar's
       // top gap, whatever the number of cards.
       expect(bar.top - panel.bottom, lessThan(bar.height),
@@ -593,22 +594,18 @@ void main() {
     await closeScreen(tester);
   });
 
-  testWidgets(
-      'Version A hero matches Version B on a portrait kiosk', (tester) async {
+  // Version B is the Figma 2660 sheet on a portrait kiosk, with its own photo
+  // slot; it no longer shares Version A's hero size.
+  testWidgets('the portrait sheet photo fills its Figma slot', (tester) async {
     const Size kiosk = Size(1080, 1920);
-
-    await pumpScreen(tester, kiosk, stepFlow: false);
-    final Size heroA = tester.getSize(find.byType(CustomImageWidget).first);
-    await closeScreen(tester);
+    const double u = 1080 / KioskSpacing.frameWidth;
 
     await pumpScreen(tester, kiosk, stepFlow: true);
-    final Size heroB = tester.getSize(find.byType(CustomImageWidget).first);
+    final Size photo = tester.getSize(find.byType(CustomImageWidget).first);
     await closeScreen(tester);
 
-    expect(heroA.width, closeTo(heroB.width, 2.0),
-        reason: 'A=${heroA.width} B=${heroB.width}');
-    expect(heroA.height, closeTo(heroB.height, 2.0),
-        reason: 'A=${heroA.height} B=${heroB.height}');
+    expect(photo.width, closeTo(KioskSheetSpacing.photoWidth * u, 1));
+    expect(photo.height, closeTo(KioskSheetSpacing.photoHeight * u, 1));
   });
 
   testWidgets(

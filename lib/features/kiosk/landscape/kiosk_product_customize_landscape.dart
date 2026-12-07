@@ -383,6 +383,7 @@ class _KioskProductCustomizeLandscapeScreenState
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: _SheetStepBar(
+                    theme: KioskCustomizeTheme.none,
                     u: _LandscapeCustomizeSpec.chrome * s,
                     count: _pages.length,
                     current: _page,
@@ -398,6 +399,7 @@ class _KioskProductCustomizeLandscapeScreenState
               child: KeyedSubtree(
                 key: const ValueKey('landscape-customize-close'),
                 child: _SheetCloseButton(
+                  theme: KioskCustomizeTheme.none,
                   u: _LandscapeCustomizeSpec.chrome * s,
                   onTap: () => _close(context),
                 ),
@@ -1135,6 +1137,7 @@ class _LandscapeStepBody extends StatelessWidget {
               ? (pp.addOnQtyList[index] ?? 1)
               : 1;
           return _SheetOptionTile(
+            theme: KioskCustomizeTheme.none,
             u: _u,
             imageGrid: photos,
             image: imageOf(addon),
@@ -1193,6 +1196,7 @@ class _LandscapeStepBody extends StatelessWidget {
               );
             }
             return _SheetOptionTile(
+              theme: KioskCustomizeTheme.none,
               u: _u,
               imageGrid: photos,
               image: imageOf(value),

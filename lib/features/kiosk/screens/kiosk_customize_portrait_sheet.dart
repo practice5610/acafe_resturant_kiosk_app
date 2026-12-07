@@ -25,8 +25,42 @@ String _sheetPrice(BuildContext context, double delta) => delta > 0
     ? '+ ${PriceConverterHelper.convertPrice(delta)}'
     : kioskTranslate(context, 'included', 'Included');
 
+/// This kiosk's customize overrides; rebuilds the caller when admin saves.
+KioskCustomizeTheme _customizeTheme(BuildContext context) => context
+    .select<KioskAuthProvider, KioskTheme>((a) => a.portraitTheme)
+    .customize;
+
+/// Recolours a black line icon, or leaves the file as drawn.
+ColorFilter? _tint(Color? color) =>
+    color == null ? null : ColorFilter.mode(color, BlendMode.srcIn);
+
+/// Text with a theme size can outgrow the fixed slot it sits in: shrink the
+/// block to fit. Without a theme size the widget is returned untouched.
+Widget _fitThemed(List<KioskTextTheme?> texts,
+        {required Widget child, Alignment alignment = Alignment.center}) =>
+    texts.every((t) => t?.size == null && t?.font == null)
+        ? child
+        : LayoutBuilder(
+            builder: (context, box) => FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: alignment,
+              child: SizedBox(width: box.maxWidth, child: child),
+            ),
+          );
+
+/// As [_fitThemed], for one text in a column that gives it no height limit.
+Widget _capThemed(KioskTextTheme? text,
+        {required double maxHeight, required Widget child}) =>
+    text?.size == null && text?.font == null
+        ? child
+        : ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            child: FittedBox(fit: BoxFit.scaleDown, child: child),
+          );
+
 extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
   Widget _buildPortraitSheet(BuildContext context) {
+    final KioskCustomizeTheme theme = _customizeTheme(context);
     return Material(
       type: MaterialType.transparency,
       child: Consumer<ProductProvider>(
@@ -45,6 +79,7 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                 builder: (context, current, _) {
                   final _StepPage page = _pages[current];
                   final double content = (KioskSheetSpacing.gridTop +
+                              _SheetQuestionBlock.extra(theme) +
                               _sheetGridHeight(context, page) +
                               KioskSheetSpacing.gridToFooter +
                               KioskSheetSpacing.footerHeight) *
@@ -67,7 +102,7 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                     height: height,
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      color: KioskColors.cream,
+                      color: theme.screenBg ?? KioskColors.cream,
                       borderRadius: BorderRadius.vertical(
                           top: Radius.circular(KioskRadius.sheet * u)),
                     ),
@@ -79,6 +114,7 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                           top: KioskSheetSpacing.closeTop * u,
                           child: _SheetCloseButton(
                             u: u,
+                            theme: theme,
                             onTap: () => KioskDiscardGuard.close(
  context, () => KioskNavigationHelper.popOrNavigate(
                               context,
@@ -94,6 +130,7 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                             valueListenable: _furthestStep,
                             builder: (context, furthest, _) => _SheetStepBar(
                               u: u,
+                              theme: theme,
                               count: _steps.length,
                               current: _stepIndex.value,
                               furthest: furthest,
@@ -105,7 +142,7 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                             ),
                           ),
                         ),
-                        _SheetProductHeader(u: u, product: product),
+                        _SheetProductHeader(u: u, theme: theme, product: product),
                         Positioned(
                           left: KioskSheetSpacing.choicesLeft * u,
                           right: 0,
@@ -128,7 +165,8 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                                   '${productProvider.addOnActiveList}${productProvider.selectedVariations}'),
                               s: u * KioskSheetSpacing.choiceTileScale,
                               sheetTile: (entry) =>
-                                  _SheetChoiceTile(u: u, entry: entry),
+                                  _SheetChoiceTile(
+                                      u: u, theme: theme, entry: entry),
                               steps: _steps,
                               currentStep: _stepIndex.value,
                               sections: _sections,
@@ -187,8 +225,8 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                                     KioskSheetSpacing.inset * u,
                                     KioskSheetSpacing.gridToFooter * u,
                                   ),
-                                  child: _sheetStepBody(
-                                      context, u, page, productProvider),
+                                  child: _sheetStepBody(context, u, page,
+                                      productProvider, theme),
                                 ),
                               ),
                             ),
@@ -202,6 +240,7 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                           height: footer,
                           child: _SheetFooter(
                             u: u,
+                            theme: theme,
                             product: product,
                             isLastStep: current == _pages.length - 1,
                             canAdvance: _isPageSatisfied(
@@ -281,16 +320,17 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
 
   /// Question block + option grid for one group.
   Widget _sheetStepBody(BuildContext context, double u, _StepPage page,
-      ProductProvider productProvider) {
+      ProductProvider productProvider, KioskCustomizeTheme theme) {
     final _SheetQuestion q = _sheetQuestion(context, page);
     final bool showImages = context.watch<KioskAuthProvider>().showImages;
     final List<Widget> tiles =
-        _sheetTiles(context, u, page, productProvider, showImages: showImages);
+        _sheetTiles(context, u, page, productProvider, theme,
+            showImages: showImages);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SheetQuestionBlock(u: u, question: q),
+        _SheetQuestionBlock(u: u, theme: theme, question: q),
         SizedBox(
             height: (KioskSheetSpacing.gridTop -
                     KioskSheetSpacing.bodyTop -
@@ -351,8 +391,8 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
         'Choose as many as you like. Each portion is charged.');
   }
 
-  List<Widget> _sheetTiles(
-      BuildContext context, double u, _StepPage page, ProductProvider pp,
+  List<Widget> _sheetTiles(BuildContext context, double u, _StepPage page,
+      ProductProvider pp, KioskCustomizeTheme theme,
       {required bool showImages}) {
     final splash = Provider.of<SplashProvider>(context, listen: false);
     final AddOnGroup? group = page.addOnGroup;
@@ -398,6 +438,7 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
               final bool counter = selected && group.showsStepper(addon);
               return _SheetOptionTile(
                 u: u,
+                theme: theme,
                 imageGrid: imageGrid,
                 image: imageOf(addon),
                 label: addon.name ?? '',
@@ -459,6 +500,7 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
             if (large && showImages) {
               return _SheetImageCard(
                 u: u,
+                theme: theme,
                 label: label,
                 assetImage: _localVesselAsset(value.level?.trim() ?? ''),
                 image: KioskProductImageHelper.optionCardImageUrl(
@@ -471,6 +513,7 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
             }
             return _SheetOptionTile(
               u: u,
+              theme: theme,
               imageGrid: imageGrid,
               image: showImages ? variationImage(value) : '',
               label: label,
@@ -514,8 +557,10 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
 
 class _SheetCloseButton extends StatelessWidget {
   final double u;
+  final KioskCustomizeTheme theme;
   final VoidCallback onTap;
-  const _SheetCloseButton({required this.u, required this.onTap});
+  const _SheetCloseButton(
+      {required this.u, required this.theme, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -529,12 +574,14 @@ class _SheetCloseButton extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           border: Border.all(
-              color: KioskColors.ink, width: KioskSheetSpacing.closeBorder * u),
+              color: theme.steps.bg ?? KioskColors.ink,
+              width: KioskSheetSpacing.closeBorder * u),
         ),
         child: SvgPicture.asset(
           Images.kioskSheetClose,
           width: KioskSheetSpacing.closeIcon * u,
           height: KioskSheetSpacing.closeIcon * u,
+          colorFilter: _tint(theme.steps.bg),
         ),
       ),
     );
@@ -546,12 +593,14 @@ class _SheetCloseButton extends StatelessWidget {
 /// A completed step (not the current one) is tappable, as before.
 class _SheetStepBar extends StatelessWidget {
   final double u;
+  final KioskCustomizeTheme theme;
   final int count;
   final int current;
   final int furthest;
   final ValueChanged<int> onTap;
   const _SheetStepBar({
     required this.u,
+    required this.theme,
     required this.count,
     required this.current,
     required this.furthest,
@@ -562,6 +611,7 @@ class _SheetStepBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final double d = KioskSheetSpacing.step * u;
     final double gap = KioskSheetSpacing.stepGap * u;
+    final Color ink = theme.steps.bg ?? KioskColors.ink;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -571,7 +621,7 @@ class _SheetStepBar extends StatelessWidget {
             Container(
               width: KioskSheetSpacing.stepLine * u,
               height: KioskSheetSpacing.stepLineHeight * u,
-              color: KioskColors.ink,
+              color: ink,
             ),
             SizedBox(width: gap),
           ],
@@ -583,14 +633,14 @@ class _SheetStepBar extends StatelessWidget {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: filled ? KioskColors.ink : null,
+                color: filled ? ink : null,
                 border: Border.all(
-                    color: KioskColors.ink,
-                    width: KioskSheetSpacing.stepBorder * u),
+                    color: ink, width: KioskSheetSpacing.stepBorder * u),
               ),
               child: Text('${i + 1}',
                   maxLines: 1,
-                  style: KioskTextStyles.stepNumber(u, filled: filled)),
+                  style: KioskTextStyles.stepNumber(u, filled: filled).copyWith(
+                      color: filled ? theme.steps.text : theme.steps.bg)),
             );
             final bool tappable = i != current && i <= furthest;
             return tappable
@@ -607,8 +657,10 @@ class _SheetStepBar extends StatelessWidget {
 /// column centred vertically on the photo slot.
 class _SheetProductHeader extends StatelessWidget {
   final double u;
+  final KioskCustomizeTheme theme;
   final Product product;
-  const _SheetProductHeader({required this.u, required this.product});
+  const _SheetProductHeader(
+      {required this.u, required this.theme, required this.product});
 
   @override
   Widget build(BuildContext context) {
@@ -652,7 +704,10 @@ class _SheetProductHeader extends StatelessWidget {
             right: KioskSheetSpacing.inset * u,
             top: 0,
             bottom: 0,
-            child: Column(
+            child: _fitThemed(
+              [theme.name, theme.description, theme.price],
+              alignment: Alignment.centerLeft,
+              child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -662,10 +717,11 @@ class _SheetProductHeader extends StatelessWidget {
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
-                        child: Text(product.name ?? '',
+                        child: theme.name.block(Text(product.name ?? '',
                             maxLines: 1,
                             softWrap: false,
-                            style: KioskTextStyles.sheetName(u)),
+                            style: theme.name.over(KioskTextStyles.sheetName(u),
+                                KioskCustomizeTheme.nameSize))),
                       ),
                     ),
                     if (allergens.isNotEmpty) ...[
@@ -685,17 +741,23 @@ class _SheetProductHeader extends StatelessWidget {
                 ),
                 if (description.isNotEmpty) ...[
                   SizedBox(height: KioskSheetSpacing.infoGap * u),
-                  Text(description,
+                  theme.description.block(Text(description,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: KioskTextStyles.sheetDescription(u)),
+                      style: theme.description.over(
+                          KioskTextStyles.sheetDescription(u),
+                          KioskCustomizeTheme.descriptionSize))),
                 ],
                 if (price > 0) ...[
                   SizedBox(height: KioskSheetSpacing.infoGap * u),
-                  Text(PriceConverterHelper.convertPrice(price),
-                      maxLines: 1, style: KioskTextStyles.sheetPrice(u)),
+                  theme.price.block(Text(
+                      PriceConverterHelper.convertPrice(price),
+                      maxLines: 1,
+                      style: theme.price.over(KioskTextStyles.sheetPrice(u),
+                          KioskCustomizeTheme.priceSize))),
                 ],
               ],
+            ),
             ),
           ),
         ],
@@ -773,13 +835,34 @@ class _SheetQuestion {
 /// rows (Figma 2660:1259), so the grid always starts at the same y.
 class _SheetQuestionBlock extends StatelessWidget {
   final double u;
+  final KioskCustomizeTheme theme;
   final _SheetQuestion question;
-  const _SheetQuestionBlock({required this.u, required this.question});
+  const _SheetQuestionBlock(
+      {required this.u, required this.theme, required this.question});
 
   static const double _row = 96;
   static const double _helper = 60;
   static const double height =
       _row + KioskSheetSpacing.questionHelperGap + _helper;
+
+  // A theme size larger than the built-in one needs a taller row; the same
+  // line-height the two rows were drawn with (96 / 80 and 60 / 50).
+  static double _rowFor(KioskCustomizeTheme t) => math.max(
+      t.title.sizeOr(0) * 1.2,
+      math.max(
+          _row,
+          t.badge?.size == null
+              ? 0
+              : t.badge.sizeOr(0) * 1.2 +
+                  2 *
+                      (KioskSheetSpacing.pillPadV +
+                          KioskSheetSpacing.pillBorder)));
+  static double _helperFor(KioskCustomizeTheme t) =>
+      math.max(_helper, t.helper.sizeOr(0) * 1.2);
+
+  /// Figma px this block is taller than the design's, 0 without theme sizes.
+  static double extra(KioskCustomizeTheme t) =>
+      _rowFor(t) - _row + _helperFor(t) - _helper;
 
   @override
   Widget build(BuildContext context) {
@@ -790,17 +873,18 @@ class _SheetQuestionBlock extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          height: _row * u,
+          height: _rowFor(theme) * u,
           child: Row(
             children: [
               Flexible(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: Text(question.title,
+                  child: theme.title.block(Text(question.title,
                       maxLines: 1,
                       softWrap: false,
-                      style: KioskTextStyles.question(u)),
+                      style: theme.title.over(KioskTextStyles.question(u),
+                          KioskCustomizeTheme.titleSize))),
                 ),
               ),
               SizedBox(width: KioskSheetSpacing.questionPillGap * u),
@@ -810,27 +894,31 @@ class _SheetQuestionBlock extends StatelessWidget {
                   vertical: KioskSheetSpacing.pillPadV * u,
                 ),
                 decoration: BoxDecoration(
+                  color: theme.badge?.bg,
                   borderRadius:
                       BorderRadius.circular(KioskSheetSpacing.pillRadius * u),
                   border: Border.all(
-                      color: KioskColors.ink,
+                      color: theme.badge?.color ?? KioskColors.ink,
                       width: KioskSheetSpacing.pillBorder * u),
                 ),
                 child: Text(pill.toUpperCase(),
-                    maxLines: 1, style: KioskTextStyles.requirementPill(u)),
+                    maxLines: 1,
+                    style: theme.badge.over(KioskTextStyles.requirementPill(u),
+                        KioskCustomizeTheme.badgeSize)),
               ),
             ],
           ),
         ),
         SizedBox(height: KioskSheetSpacing.questionHelperGap * u),
         SizedBox(
-          height: _helper * u,
+          height: _helperFor(theme) * u,
           child: Align(
             alignment: Alignment.centerLeft,
-            child: Text(question.helper,
+            child: theme.helper.block(Text(question.helper,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: KioskTextStyles.helper(u)),
+                style: theme.helper.over(KioskTextStyles.helper(u),
+                    KioskCustomizeTheme.helperSize))),
           ),
         ),
       ],
@@ -844,8 +932,10 @@ class _SheetQuestionBlock extends StatelessWidget {
 /// Tiles overlap by 26.25, as the Figma row does.
 class _SheetChoiceTile extends StatelessWidget {
   final double u;
+  final KioskCustomizeTheme theme;
   final _ChoiceEntry entry;
-  const _SheetChoiceTile({required this.u, required this.entry});
+  const _SheetChoiceTile(
+      {required this.u, required this.theme, required this.entry});
 
   @override
   Widget build(BuildContext context) {
@@ -865,7 +955,7 @@ class _SheetChoiceTile extends StatelessWidget {
           height: size,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: KioskColors.card,
+            color: theme.choices.bg ?? KioskColors.card,
             shape: BoxShape.circle,
             border: Border.all(
                 color: KioskColors.choiceBorder,
@@ -880,14 +970,16 @@ class _SheetChoiceTile extends StatelessWidget {
             height: thumb,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: KioskColors.card,
+              color: theme.choices.bg ?? KioskColors.card,
               borderRadius: radius,
               border: Border.all(
                   color: KioskColors.choiceBorder,
                   width: KioskSheetSpacing.choiceThumbBorder * u),
             ),
             child: Text(entry.overflowText ?? '',
-                maxLines: 1, style: KioskTextStyles.choiceMore(u)),
+                maxLines: 1,
+                style: KioskTextStyles.choiceMore(u)
+                    .copyWith(color: theme.choices.text)),
           )
         : filled
             ? Container(
@@ -895,7 +987,7 @@ class _SheetChoiceTile extends StatelessWidget {
                 height: thumb,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: KioskColors.card,
+                  color: theme.choices.bg ?? KioskColors.card,
                   borderRadius: radius,
                   border: Border.all(
                       color: KioskColors.choiceBorder,
@@ -915,11 +1007,13 @@ class _SheetChoiceTile extends StatelessWidget {
                 height: thumb,
                 alignment: Alignment.center,
                 foregroundDecoration: _DashedBorderDecoration(
-                  color: KioskColors.choiceEmpty,
+                  color: theme.choices.text ?? KioskColors.choiceEmpty,
                   strokeWidth: KioskSheetSpacing.choiceDashBorder * u,
                   radius: KioskSheetSpacing.choiceThumbRadius * u,
                 ),
-                child: Text('+', style: KioskTextStyles.choicePlus(u)),
+                child: Text('+',
+                    style: KioskTextStyles.choicePlus(u)
+                        .copyWith(color: theme.choices.text)),
               );
 
     return SizedBox(
@@ -966,7 +1060,8 @@ class _SheetChoiceTile extends StatelessWidget {
                                 KioskSheetSpacing.choiceQty * u,
                                 Text('${entry.quantity}',
                                     maxLines: 1,
-                                    style: KioskTextStyles.choiceQty(u)),
+                                    style: KioskTextStyles.choiceQty(u)
+                                        .copyWith(color: theme.choices.text)),
                               ),
                             ),
                         ],
@@ -981,7 +1076,8 @@ class _SheetChoiceTile extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: KioskTextStyles.choiceLabel(u,
-                            filled: filled || entry.isOverflow),
+                                filled: filled || entry.isOverflow)
+                            .copyWith(color: theme.choices.text),
                       ),
                     ),
                   ],
@@ -1005,7 +1101,8 @@ class _SheetChoiceTile extends StatelessWidget {
                       KioskSheetSpacing.choiceRemove * u,
                       SvgPicture.asset(Images.kioskSheetChipX,
                           width: KioskSheetSpacing.choiceRemoveIcon * u,
-                          height: KioskSheetSpacing.choiceRemoveIcon * u),
+                          height: KioskSheetSpacing.choiceRemoveIcon * u,
+                          colorFilter: _tint(theme.choices.text)),
                     ),
                   ),
                 ),
@@ -1031,6 +1128,7 @@ class _SheetChoiceTile extends StatelessWidget {
 /// Count badge (64, top -18, right -12) and borders are shared.
 class _SheetOptionTile extends StatelessWidget {
   final double u;
+  final KioskCustomizeTheme theme;
   final bool imageGrid;
 
   /// Resolved option art ('' = none). In the image grid an option without
@@ -1046,6 +1144,7 @@ class _SheetOptionTile extends StatelessWidget {
   final VoidCallback? onDecrement;
   const _SheetOptionTile({
     required this.u,
+    required this.theme,
     required this.imageGrid,
     required this.label,
     required this.price,
@@ -1071,6 +1170,22 @@ class _SheetOptionTile extends StatelessWidget {
     final List<KioskAllergen> discs =
         KioskAllergen.values.where(allergens.contains).toList();
     final bool counter = quantity != null;
+    final Color? marks = theme.optionSelected.text;
+    final TextStyle labelStyle = theme.optionName.over(
+        imageGrid
+            ? KioskTextStyles.imageOptionLabel(u)
+            : KioskTextStyles.optionLabel(u),
+        // The photo card's smaller label keeps its ratio to the text card's.
+        KioskCustomizeTheme.optionNameSize);
+    final TextStyle priceStyle = theme.optionPrice.over(
+        KioskTextStyles.optionPrice(u), KioskCustomizeTheme.optionPriceSize);
+    // The glyph nudge was measured for the built-in font only.
+    final double labelShift = theme.optionName?.font != null
+        ? 0
+        : KioskSheetSpacing.loewGlyphShiftEm * labelStyle.fontSize!;
+    final double priceShift = theme.optionPrice?.font != null
+        ? 0
+        : KioskSheetSpacing.swissGlyphShiftEm * priceStyle.fontSize!;
     // A name that wraps, over a tile carrying discs, needs the text block moved
     // up to clear them. One-line tiles keep the Figma positions.
     bool wraps(TextStyle style, double padH) {
@@ -1087,10 +1202,9 @@ class _SheetOptionTile extends StatelessWidget {
     }
 
     final bool tightImage = imageGrid &&
-        wraps(KioskTextStyles.imageOptionLabel(u),
-            KioskSheetSpacing.imageTextPadH);
+        wraps(labelStyle, KioskSheetSpacing.imageTextPadH);
     final bool tightText = !imageGrid &&
-        wraps(KioskTextStyles.optionLabel(u), KioskSheetSpacing.tilePadH);
+        wraps(labelStyle, KioskSheetSpacing.tilePadH);
     final double zoneW = (imageGrid
             ? KioskSheetSpacing.imageCounterZone
             : KioskSheetSpacing.tileCounterZone) *
@@ -1116,20 +1230,22 @@ class _SheetOptionTile extends StatelessWidget {
                     : EdgeInsets.zero,
                 child: SvgPicture.asset(asset,
                     width: KioskSheetSpacing.tileSign * u,
-                    height: KioskSheetSpacing.tileSign * u),
+                    height: KioskSheetSpacing.tileSign * u,
+                    colorFilter: _tint(marks)),
               ),
             ),
           ),
         );
 
     final Widget priceRow = SizedBox(
-      height: KioskSheetSpacing.tilePriceRow * u,
+      height: math.max(KioskSheetSpacing.tilePriceRow,
+              theme.optionPrice.sizeOr(0) * 1.2) *
+          u,
       child: Center(
-        child: Transform.translate(
-          offset: Offset(0, KioskSheetSpacing.swissGlyphShiftEm * 40 * u),
-          child:
-              Text(price, maxLines: 1, style: KioskTextStyles.optionPrice(u)),
-        ),
+        child: theme.optionPrice.block(Transform.translate(
+          offset: Offset(0, priceShift),
+          child: Text(price, maxLines: 1, style: priceStyle),
+        )),
       ),
     );
 
@@ -1165,17 +1281,19 @@ class _SheetOptionTile extends StatelessWidget {
                   KioskSheetSpacing.imageTextPadH * u,
                   0,
                 ),
-                child: Column(
+                child: _fitThemed(
+                  [theme.optionName, theme.optionPrice],
+                  alignment: Alignment.topCenter,
+                  child: Column(
                   children: [
-                    Transform.translate(
-                      offset: Offset(
-                          0, KioskSheetSpacing.loewGlyphShiftEm * 40 * u),
+                    theme.optionName.block(Transform.translate(
+                      offset: Offset(0, labelShift),
                       child: Text(label,
                           textAlign: TextAlign.center,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: KioskTextStyles.imageOptionLabel(u)),
-                    ),
+                          style: labelStyle),
+                    )),
                     SizedBox(height: KioskSheetSpacing.imageTextGap * u),
                     priceRow,
                     if (discs.isNotEmpty) ...[
@@ -1188,6 +1306,7 @@ class _SheetOptionTile extends StatelessWidget {
                       ),
                     ],
                   ],
+                ),
                 ),
               ),
             ),
@@ -1205,21 +1324,23 @@ class _SheetOptionTile extends StatelessWidget {
                           : KioskSheetSpacing.tilePadBottom) *
                       u,
                 ),
-                child: Column(
+                child: _fitThemed(
+                  [theme.optionName, theme.optionPrice],
+                  child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Transform.translate(
-                      offset: Offset(
-                          0, KioskSheetSpacing.loewGlyphShiftEm * 46 * u),
+                    theme.optionName.block(Transform.translate(
+                      offset: Offset(0, labelShift),
                       child: Text(label,
                           textAlign: TextAlign.center,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: KioskTextStyles.optionLabel(u)),
-                    ),
+                          style: labelStyle),
+                    )),
                     SizedBox(height: KioskSheetSpacing.tileTextGap * u),
                     priceRow,
                   ],
+                ),
                 ),
               ),
             ),
@@ -1253,13 +1374,15 @@ class _SheetOptionTile extends StatelessWidget {
                 duration: _kSheetPickDuration,
                 curve: Curves.easeOut,
                 decoration: BoxDecoration(
-                  color: KioskColors.card,
+                  color: theme.cardBg(selected: selected) ?? KioskColors.card,
                   borderRadius:
                       BorderRadius.circular(KioskSheetSpacing.tileRadius * u),
                   // Figma strokes these tiles OUTSIDE the 772x330 / 572x420
                   // box, so content positions are from the box edge.
                   border: Border.all(
-                    color: selected ? KioskColors.ink : KioskColors.cardBorder,
+                    color: selected
+                        ? (marks ?? KioskColors.ink)
+                        : KioskColors.cardBorder,
                     width: (selected
                             ? KioskSheetSpacing.tileBorderSelected
                             : KioskSheetSpacing.tileBorder) *
@@ -1294,10 +1417,15 @@ class _SheetOptionTile extends StatelessWidget {
                         width: KioskSheetSpacing.tileQtyBadge * u,
                         height: KioskSheetSpacing.tileQtyBadge * u,
                         alignment: Alignment.center,
-                        decoration: const BoxDecoration(
-                            color: KioskColors.ink, shape: BoxShape.circle),
+                        decoration: BoxDecoration(
+                            color: marks ?? KioskColors.ink,
+                            shape: BoxShape.circle),
                         child: Text('$quantity',
-                            maxLines: 1, style: KioskTextStyles.optionQty(u)),
+                            maxLines: 1,
+                            // Numbered in the card's colour, so it stays
+                            // readable on whatever the marks are set to.
+                            style: KioskTextStyles.optionQty(u).copyWith(
+                                color: theme.cardBg(selected: true))),
                       ),
               ),
             ),
@@ -1312,6 +1440,7 @@ class _SheetOptionTile extends StatelessWidget {
 /// radio top-right.
 class _SheetImageCard extends StatelessWidget {
   final double u;
+  final KioskCustomizeTheme theme;
   final String label;
   final String? assetImage;
   final String image;
@@ -1319,6 +1448,7 @@ class _SheetImageCard extends StatelessWidget {
   final VoidCallback onTap;
   const _SheetImageCard({
     required this.u,
+    required this.theme,
     required this.label,
     required this.assetImage,
     required this.image,
@@ -1335,10 +1465,12 @@ class _SheetImageCard extends StatelessWidget {
         width: KioskSheetSpacing.cardWidth * u,
         height: KioskSheetSpacing.cardHeight * u,
         decoration: BoxDecoration(
-          color: KioskColors.card,
+          color: theme.cardBg(selected: selected) ?? KioskColors.card,
           borderRadius: BorderRadius.circular(KioskSheetSpacing.tileRadius * u),
           border: Border.all(
-            color: selected ? KioskColors.ink : KioskColors.cardBorder,
+            color: selected
+                ? (theme.optionSelected.text ?? KioskColors.ink)
+                : KioskColors.cardBorder,
             width: (selected
                     ? KioskSheetSpacing.tileBorderSelected
                     : KioskSheetSpacing.tileBorder) *
@@ -1357,7 +1489,20 @@ class _SheetImageCard extends StatelessWidget {
                     child: _VesselImage(assetImage: assetImage, image: image),
                   ),
                   SizedBox(height: KioskSheetSpacing.cardLabelGap * u),
-                  Text(label, maxLines: 1, style: KioskTextStyles.cardLabel(u)),
+                  _capThemed(
+                    theme.optionName,
+                    // What the card has left under the photo.
+                    maxHeight: (KioskSheetSpacing.cardHeight -
+                            KioskSheetSpacing.cardPhotoHeight -
+                            KioskSheetSpacing.cardLabelGap -
+                            2 * KioskSheetSpacing.tileBorderSelected) *
+                        u,
+                    child: theme.optionName.block(Text(label,
+                        maxLines: 1,
+                        style: theme.optionName.over(
+                            KioskTextStyles.cardLabel(u),
+                            KioskCustomizeTheme.optionNameSize))),
+                  ),
                 ],
               ),
             ),
@@ -1368,6 +1513,8 @@ class _SheetImageCard extends StatelessWidget {
                 selected ? Images.kioskSheetRadioOn : Images.kioskSheetRadioOff,
                 width: radio,
                 height: radio,
+                colorFilter:
+                    selected ? _tint(theme.optionSelected.text) : null,
               ),
             ),
           ],
@@ -1383,6 +1530,7 @@ class _SheetImageCard extends StatelessWidget {
 
 class _SheetFooter extends StatelessWidget {
   final double u;
+  final KioskCustomizeTheme theme;
   final Product product;
   final bool isLastStep;
   final bool canAdvance;
@@ -1391,6 +1539,7 @@ class _SheetFooter extends StatelessWidget {
   final VoidCallback onAddToCart;
   const _SheetFooter({
     required this.u,
+    required this.theme,
     required this.product,
     required this.isLastStep,
     required this.canAdvance,
@@ -1412,7 +1561,7 @@ class _SheetFooter extends StatelessWidget {
     final double h = KioskSheetSpacing.buttonHeight * u;
 
     return ColoredBox(
-      color: KioskColors.cream,
+      color: theme.screenBg ?? KioskColors.cream,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           KioskSheetSpacing.inset * u,
@@ -1431,9 +1580,10 @@ class _SheetFooter extends StatelessWidget {
                     height: h,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
+                      color: theme.secondary?.bg,
                       borderRadius: radius,
                       border: Border.all(
-                          color: KioskColors.ink,
+                          color: theme.secondary?.color ?? KioskColors.ink,
                           width: KioskSheetSpacing.previousBorder * u),
                     ),
                     child: FittedBox(
@@ -1442,7 +1592,8 @@ class _SheetFooter extends StatelessWidget {
                         kioskTranslate(context, 'previous', 'Previous')
                             .toUpperCase(),
                         maxLines: 1,
-                        style: KioskTextStyles.previous(u),
+                        style: theme.secondary.over(KioskTextStyles.previous(u),
+                            KioskCustomizeTheme.buttonSize),
                       ),
                     ),
                   ),
@@ -1458,14 +1609,18 @@ class _SheetFooter extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: canAdvance
-                          ? KioskColors.ink
-                          : KioskColors.primaryDisabled,
+                          ? (theme.primary?.bg ?? KioskColors.ink)
+                          : (theme.primary?.bg?.withValues(
+                                  alpha: KioskColors.primaryDisabled.a) ??
+                              KioskColors.primaryDisabled),
                       borderRadius: radius,
                     ),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(primary,
-                          maxLines: 1, style: KioskTextStyles.primary(u)),
+                          maxLines: 1,
+                          style: theme.primary.over(KioskTextStyles.primary(u),
+                              KioskCustomizeTheme.buttonSize)),
                     ),
                   ),
                 ),
