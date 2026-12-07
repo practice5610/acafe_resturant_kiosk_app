@@ -101,6 +101,10 @@ Future<void> main() async {
     AppLocalization.preloadDefault(),
   ]);
 
+  // kiosk.* runs kiosks only and pos.* POS tills only; a session stored before
+  // that rule (or of a device since re-typed) goes back to the login screen.
+  await di.sl<KioskAuthProvider>().enforceSurface();
+
   // Customization A/B telemetry. Both are inert until something calls them,
   // and every failure path inside them is swallowed, so this cannot affect
   // ordering, payment or the menu.

@@ -33,6 +33,7 @@ class AppConstants {
   static const String configUri = '/api/v1/config';
   // Kiosk device auth + branch-scoped catalog (branch derived server-side from token)
   static const String kioskDeviceLoginUri = '/api/v1/kiosk/device/login';
+  static const String kioskDeviceLogoutUri = '/api/v1/kiosk/device/logout';
   static const String kioskDeviceMeUri = '/api/v1/kiosk/device/me';
   // MagicPay card terminal (US branch). Device-token auth; the terminal id is
   // read server-side from the device row, never sent from the app.

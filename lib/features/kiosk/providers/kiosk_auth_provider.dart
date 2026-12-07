@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:acafe_customer/common/models/api_response_model.dart';
@@ -6,6 +8,7 @@ import 'package:acafe_customer/common/models/response_model.dart';
 import 'package:acafe_customer/common/widgets/custom_image_widget.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_auth_repo.dart';
 import 'package:acafe_customer/features/pos/domain/pos_category_layout.dart';
+import 'package:acafe_customer/features/kiosk/domain/kiosk_login_surface.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_ordering_experience.dart';
 import 'package:acafe_customer/features/realtime/device_settings_event.dart'
     show parseCategoryColumnsMap;
@@ -41,7 +44,12 @@ enum KioskDeviceSettingsOutcome {
 class KioskAuthProvider extends ChangeNotifier {
   final KioskAuthRepo kioskAuthRepo;
 
-  KioskAuthProvider({required this.kioskAuthRepo}) {
+  /// The address this app runs on: kiosk.* takes kiosks only, pos.* POS tills
+  /// only.
+  final KioskLoginSurface surface;
+
+  KioskAuthProvider({required this.kioskAuthRepo, KioskLoginSurface? surface})
+      : surface = surface ?? KioskLoginSurface.current {
     // Restore the session-local kiosk flag from this browser's own storage, so
     // a page reload (or a reopened tab) that is still the same device session
     // stays a kiosk. This is LOCAL ONLY: it is never read from the server and
@@ -66,6 +74,16 @@ class KioskAuthProvider extends ChangeNotifier {
   String get loginError => _loginError;
 
   bool isLoggedIn() => kioskAuthRepo.isLoggedIn();
+
+  /// Sign out a stored session whose device belongs on the other address (a
+  /// POS till on kiosk.*, a kiosk on pos.*). Run before the first frame, so
+  /// such a session never reaches a screen. Returns true when it signed out.
+  Future<bool> enforceSurface() async {
+    if (!isLoggedIn() || surface.accepts(category)) return false;
+    _loginError = surface.refusal;
+    await logout();
+    return true;
+  }
 
   String get branchName => kioskAuthRepo.getBranchName();
   String get branchPhone => kioskAuthRepo.getBranchPhone();
@@ -254,6 +272,13 @@ class KioskAuthProvider extends ChangeNotifier {
     if (signOut) {
       await kioskAuthRepo.clearSession();
       notifyListeners();
+      return KioskDeviceSettingsOutcome.signedOut;
+    }
+
+    // Admin changed the device type: it now belongs on the other address.
+    if (category.isNotEmpty && !surface.accepts(category)) {
+      _loginError = surface.refusal;
+      await logout();
       return KioskDeviceSettingsOutcome.signedOut;
     }
 
@@ -500,6 +525,15 @@ class KioskAuthProvider extends ChangeNotifier {
       final Map branch = data['branch'] ?? {};
       final Map device = data['device'] ?? {};
 
+      // Right credentials, wrong address: store nothing.
+      if (!surface.accepts(device['category']?.toString() ?? 'kiosk')) {
+        unawaited(kioskAuthRepo.revokeToken(token));
+        _loginError = surface.refusal;
+        _isLoading = false;
+        notifyListeners();
+        return ResponseModel(false, _loginError);
+      }
+
       await kioskAuthRepo.saveSession(
         token: token,
         branchId: branch['id'] is int
@@ -603,6 +637,7 @@ class KioskAuthProvider extends ChangeNotifier {
         );
         _syncImageGate();
       }
+      if (await enforceSurface()) return false;
       // ProductRealtimeScope watches this provider, so the restored session has
       // to announce itself -- otherwise a device that admin re-bound to another
       // branch keeps listening on the old branch's channel. login() and

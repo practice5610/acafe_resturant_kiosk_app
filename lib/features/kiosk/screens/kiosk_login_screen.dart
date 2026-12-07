@@ -55,7 +55,7 @@ const Color _kFieldBg = Colors.white;
 const Color _kFieldBorder = Color(0xFFDDD4BA);
 
 class KioskLoginScreen extends StatefulWidget {
-  /// Which terminal the subtitle names. Null reads it from the app's address
+  /// Which terminal the title and subtitle name. Null reads it from the app's address
   /// ([KioskLoginSurface.current]).
   final KioskLoginSurface? surface;
 
@@ -240,7 +240,7 @@ class _KioskLoginScreenState extends State<KioskLoginScreen> {
           ),
           SizedBox(height: compact ? 8 : 16),
           Text(
-            'Device login',
+            (widget.surface ?? KioskLoginSurface.current).title,
             textAlign: TextAlign.center,
             style: loewMedium.copyWith(fontSize: 22, color: Colors.black),
           ),

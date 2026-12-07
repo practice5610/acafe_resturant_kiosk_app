@@ -71,6 +71,7 @@ void main() {
         );
         await settleKiosk(tester);
 
+        expect(find.text(surface.title), findsOneWidget);
         expect(find.text(surface.hint), findsOneWidget);
         for (final other in KioskLoginSurface.values) {
           if (other != surface) expect(find.text(other.hint), findsNothing);

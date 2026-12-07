@@ -7,8 +7,9 @@
 /// a native build) is [device]: the login page cannot know yet, and the
 /// device's category from the backend decides after sign-in.
 ///
-/// This is copy only. Whether the app opens as kiosk or POS stays decided by
-/// the device category, never by the host.
+/// The host never decides whether the app opens as kiosk or POS: the device
+/// category does. The host only decides which categories may sign in here
+/// ([accepts]), enforced by `KioskAuthProvider`.
 enum KioskLoginSurface {
   kiosk,
   pos,
@@ -24,6 +25,28 @@ enum KioskLoginSurface {
 
   /// The address this app was opened at.
   static KioskLoginSurface get current => fromUri(Uri.base);
+
+  /// Whether a device of [category] may run on this address. Anything that is
+  /// not 'pos' runs the kiosk shell, so it belongs on the kiosk address.
+  bool accepts(String category) => switch (this) {
+        kiosk => category != 'pos',
+        pos => category == 'pos',
+        device => true,
+      };
+
+  /// Shown on the login card when a device is refused by [accepts].
+  String get refusal => switch (this) {
+        kiosk => 'This is a POS device. Please sign in at pos.acafepos.com.',
+        pos => 'This is a kiosk device. Please sign in at kiosk.acafepos.com.',
+        device => '',
+      };
+
+  /// The login card's title.
+  String get title => switch (this) {
+        kiosk => 'Kiosk login',
+        pos => 'POS login',
+        device => 'Device login',
+      };
 
   /// The login card's subtitle.
   String get hint => switch (this) {

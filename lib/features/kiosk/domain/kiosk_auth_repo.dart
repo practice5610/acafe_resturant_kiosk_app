@@ -40,6 +40,19 @@ class KioskAuthRepo {
     }
   }
 
+  /// Revoke a token that was issued but never stored (a login refused because
+  /// the device belongs on the other address). Best effort.
+  Future<void> revokeToken(String token) async {
+    try {
+      await dioClient.post(
+        AppConstants.kioskDeviceLogoutUri,
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+    } catch (_) {
+      // Unused either way: nothing on this device holds it.
+    }
+  }
+
   /// Validate the stored token on boot. Returns the branch+device payload, or
   /// a 401/403 response if the token was revoked / device set inactive.
   ///
