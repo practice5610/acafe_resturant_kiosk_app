@@ -1,3 +1,4 @@
+import 'package:acafe_customer/features/kiosk/providers/device_mode_provider.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
 import 'package:acafe_customer/features/pos/domain/pos_route_policy.dart';
 import 'package:acafe_customer/helper/router_helper.dart';
@@ -58,7 +59,16 @@ class _PosStaffGateState extends State<PosStaffGate> {
   /// always allowed. Already on home changes nothing and triggers no navigation.
   /// A post-frame `context.go` (not `goRoutes.refresh()`) so sign-in does not
   /// shove the router mid-transition.
+  ///
+  /// Not during a POS ⇄ Kiosk switch: the exit PIN signs a member in too, but
+  /// the switch moves the screen itself after its PIN pad has closed. Navigating
+  /// here would remove the pad's route first, and the pad would then pop the
+  /// till -- a blank screen.
   void _landOnHomeAfterSignIn(PosStaffSessionProvider session) {
+    final DeviceModeProvider? modes =
+        Provider.of<DeviceModeProvider?>(context, listen: false);
+    if (modes?.curtain ?? false) return;
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || session.session == null) return;
 

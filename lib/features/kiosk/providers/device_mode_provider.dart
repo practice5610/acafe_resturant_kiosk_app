@@ -85,6 +85,13 @@ class DeviceModeProvider extends ChangeNotifier {
   /// A curtain nobody lowered (a navigation that threw) comes down by itself.
   static const Duration _curtainTimeout = Duration(seconds: 6);
 
+  /// How long the way-back check may hold up a switch to kiosk.
+  static const Duration _rosterTimeout = Duration(seconds: 4);
+
+  static const String nobodyCanSwitchBack =
+      'Nobody at this branch has a POS PIN, so this till could not be switched '
+      'back. Add a staff PIN for this branch first.';
+
   bool _busy = false;
   bool get busy => _busy;
 
@@ -106,13 +113,19 @@ class DeviceModeProvider extends ChangeNotifier {
   /// [show] moves the screen to the kiosk. It runs after the mode has flipped
   /// and before the till is torn down, so the POS is never on screen signed out.
   ///
-  /// SESSION-LOCAL: this flips only the running screen. It makes no backend
-  /// call and writes nothing to the device record -- the server still has this
-  /// till as a POS, and the admin "working as a kiosk" banner never appears.
+  /// SESSION-LOCAL: this flips only the running screen. It writes nothing to
+  /// the device record -- the server still has this till as a POS, and the
+  /// admin "working as a kiosk" banner never appears. The one thing it asks the
+  /// server is who could switch the till back: PINs belong to a branch, and a
+  /// branch without staff sign-in opens its POS with no PIN at all, so the till
+  /// could otherwise walk into a kiosk nobody can leave.
   Future<DeviceModeSwitchResult> switchToKiosk({Future<void> Function()? show}) async {
     if (_busy) return const DeviceModeSwitchResult.refused(null);
     _setBusy(true);
     try {
+      if (await _nobodyCanSwitchBack()) {
+        return const DeviceModeSwitchResult.refused(nobodyCanSwitchBack);
+      }
       await _raiseCurtain(DeviceModeTarget.kiosk);
       await auth.applyKioskMode(true);
       await _enterKiosk(show);
@@ -120,6 +133,15 @@ class DeviceModeProvider extends ChangeNotifier {
     } finally {
       _setBusy(false);
     }
+  }
+
+  /// Only a definite "nobody" counts: a server that cannot be reached must not
+  /// stop the switch.
+  Future<bool> _nobodyCanSwitchBack() async {
+    final PosSignInRoster? roster = await staff.repo
+        .signInRoster()
+        .timeout(_rosterTimeout, onTimeout: () => null);
+    return roster != null && roster.members.isEmpty;
   }
 
   Future<void> _enterKiosk(Future<void> Function()? show) async {
@@ -175,7 +197,7 @@ class DeviceModeProvider extends ChangeNotifier {
         final int left = result.attemptsRemaining;
         return left > 0
             ? 'Wrong PIN · $left ${left == 1 ? 'try' : 'tries'} left'
-            : 'Wrong PIN';
+            : 'PIN not recognised at this branch';
       case PosSignInOutcome.unavailable:
         return result.message ?? 'No connection · try again';
       case PosSignInOutcome.signedIn:

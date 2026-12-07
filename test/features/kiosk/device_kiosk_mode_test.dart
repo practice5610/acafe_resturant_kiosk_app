@@ -59,8 +59,11 @@ class _FakeStaffRepo extends PosStaffSessionRepo {
     staffLoginRequired: true,
     pinLength: 4,
     lockoutSeconds: 0,
-    members: [],
+    members: [PosLockScreenMember(id: 'sara', name: 'Sara', initials: 'S')],
   );
+
+  /// Null roster = the server was not reached.
+  bool rosterUnreachable = false;
 
   /// What the next sign-in returns. Defaults to Sara (has the permission).
   (PosStaffSession?, String?, DateTime?, PosSignInResult) Function(String pin)
@@ -77,7 +80,8 @@ class _FakeStaffRepo extends PosStaffSessionRepo {
           );
 
   @override
-  Future<PosSignInRoster?> signInRoster() async => roster;
+  Future<PosSignInRoster?> signInRoster() async =>
+      rosterUnreachable ? null : roster;
 
   @override
   Future<(PosStaffSession?, String?, DateTime?, PosSignInResult)> signIn(
@@ -354,6 +358,49 @@ void main() {
         expect(cart.cartList, isEmpty);
         expect(PosSaleSession.instance.customerName.text, isEmpty);
       });
+
+      test('refused when nobody at this branch has a PIN to switch it back',
+          () async {
+        await build();
+        // The branch does not ask for staff sign-in, so the POS opens without
+        // a PIN -- but the way back from kiosk mode always needs one.
+        staffRepo.roster = PosSignInRoster.off;
+        seedTicket();
+        bool shown = false;
+
+        final result = await modes.switchToKiosk(show: () async => shown = true);
+
+        expect(result.ok, isFalse);
+        expect(result.message, DeviceModeProvider.nobodyCanSwitchBack);
+        expect(shown, isFalse);
+        expect(auth.kioskModeActive, isFalse, reason: 'the till must not be trapped');
+        expect(modes.curtain, isFalse);
+        expect(modes.busy, isFalse);
+        expect(cart.cartList, isNotEmpty, reason: 'the open ticket is untouched');
+      });
+
+      test('a branch without staff sign-in may switch when somebody has a PIN',
+          () async {
+        await build();
+        staffRepo.roster = const PosSignInRoster(
+          staffLoginRequired: false,
+          pinLength: 4,
+          lockoutSeconds: 0,
+          members: [PosLockScreenMember(id: 'sara', name: 'Sara', initials: 'S')],
+        );
+
+        expect((await modes.switchToKiosk()).ok, isTrue);
+        expect((await modes.switchToPos('4321')).ok, isTrue);
+        expect(auth.isPosDevice, isTrue);
+      });
+
+      test('an unreachable server does not block the switch', () async {
+        await build();
+        staffRepo.rosterUnreachable = true;
+
+        expect((await modes.switchToKiosk()).ok, isTrue);
+        expect(auth.kioskModeActive, isTrue);
+      });
     });
 
     group('back to POS', () {
@@ -435,6 +482,21 @@ void main() {
         expect(result.message, 'Wrong PIN · 3 tries left');
         expect(auth.kioskModeActive, isTrue);
         expect(staff.isSignedIn, isFalse);
+      });
+
+      test('without a lockout there is no count, and the branch is named',
+          () async {
+        await build();
+        await auth.applyKioskMode(true);
+        staffRepo.onSignIn = (pin) => (
+              null,
+              null,
+              null,
+              const PosSignInResult(PosSignInOutcome.wrongPin),
+            );
+
+        expect((await modes.switchToPos('0000')).message,
+            'PIN not recognised at this branch');
       });
 
       test('a lockout says how long', () async {

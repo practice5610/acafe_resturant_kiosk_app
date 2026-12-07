@@ -14,11 +14,13 @@ import 'package:acafe_customer/features/kiosk/providers/device_mode_provider.dar
 import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_manager_provider.dart';
 import 'package:acafe_customer/features/kiosk/widgets/device_mode_curtain.dart';
+import 'package:acafe_customer/features/pos/domain/pos_routes.dart';
 import 'package:acafe_customer/features/pos/domain/pos_staff_session.dart';
 import 'package:acafe_customer/features/pos/domain/pos_staff_session_repo.dart';
 import 'package:acafe_customer/features/pos/providers/pos_session_provider.dart';
 import 'package:acafe_customer/features/pos/providers/pos_staff_session_provider.dart';
 import 'package:acafe_customer/features/pos/widgets/pos_staff_gate.dart';
+import 'package:acafe_customer/helper/router_helper.dart';
 import 'package:acafe_customer/utill/app_constants.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -83,6 +85,9 @@ class _Roster extends PosStaffSessionRepo {
 
   int calls = 0;
 
+  /// While set, the roster answer is on its way (a real network).
+  Completer<void>? hold;
+
   (PosStaffSession?, String?, DateTime?, PosSignInResult) Function(String)
       onSignIn = (pin) => (
             _sara,
@@ -94,7 +99,10 @@ class _Roster extends PosStaffSessionRepo {
   @override
   Future<PosSignInRoster?> signInRoster() async {
     calls++;
-    return const PosSignInRoster(staffLoginRequired: true, pinLength: 4, lockoutSeconds: 0, members: []);
+    await hold?.future;
+    return const PosSignInRoster(staffLoginRequired: true, pinLength: 4, lockoutSeconds: 0, members: [
+      PosLockScreenMember(id: 'sara', name: 'Sara', initials: 'S'),
+    ]);
   }
 
   @override
@@ -299,6 +307,45 @@ void main() {
 
       // ...and the switch curtain has come down.
       expect(find.byKey(DeviceModeCurtain.faceKey), findsNothing);
+    });
+
+    testWidgets('the gate does not navigate under the open PIN pad', (tester) async {
+      // Live repro: the exit PIN signs the member in, the gate took that for a
+      // lock-screen sign-in and went to /pos-home while the roster was still
+      // being read. That removed the PIN pad's route, so the pad closing itself
+      // popped the till -- a blank screen after a CORRECT PIN.
+      await boot();
+      final t = build(_HeldRepo());
+      await t.staff.bootstrap(); // the till was a POS before it was a kiosk
+      await auth.applyKioskMode(true);
+      RouterHelper.goRoutes.go(RouterHelper.kioskMenuScreen);
+      String path() => RouterHelper.goRoutes.routeInformationProvider.value.uri.path;
+
+      await tester.pumpWidget(chrome(t.staff, t.modes));
+      t.roster.hold = Completer<void>();
+      final Future<DeviceModeSwitchResult> switching = t.modes.switchToPos('4321');
+      for (int i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+
+      expect(auth.isPosDevice, isTrue, reason: 'precondition: the mode has flipped');
+      expect(path(), RouterHelper.kioskMenuScreen,
+          reason: 'the switch moves the screen itself, once the pad has closed');
+
+      t.roster.hold!.complete();
+      await tester.pump();
+      expect((await switching).ok, isTrue);
+      t.modes.landed();
+      await tester.pumpAndSettle();
+
+      // An ordinary sign-in on the till still lands on home.
+      await t.staff.lock();
+      await tester.pump();
+      await t.staff.signIn('4321');
+      await tester.pump();
+      expect(path(), PosRoutes.home);
+      await t.staff.lock(); // cancels the idle timer
+      await tester.pump(const Duration(seconds: 1));
     });
 
     // Repeated switching is a state-machine concern (Scenario C): the gate must
