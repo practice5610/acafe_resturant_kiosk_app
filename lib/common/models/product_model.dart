@@ -542,19 +542,28 @@ class VariationValue {
   String? image;
   List<ProductTag> allergens = const [];
 
+  /// Complimentary: this option takes part in its group's free allowance
+  /// (see [Variation.freeLimit]). False / missing = always its normal price.
+  bool isComplimentary = false;
+
   VariationValue(
-      {this.level, this.optionPrice, this.image, this.allergens = const []});
+      {this.level, this.optionPrice, this.image, this.allergens = const [],
+      this.isComplimentary = false});
 
   VariationValue.fromJson(Map<String, dynamic> json) {
     level = json['label']?.toString();
     optionPrice = double.tryParse('${json['optionPrice']}') ?? 0;
     image = json['image']?.toString();
     allergens = _readAllergens(json['allergens']);
+    isComplimentary = _readComplimentary(json['is_complimentary']);
   }
 
   Map<String, dynamic> toJson() {
     final Map<String, dynamic> data = <String, dynamic>{};
     data['label'] = level;
+    if (isComplimentary) {
+      data['is_complimentary'] = true;
+    }
     if (allergens.isNotEmpty) {
       data['allergens'] = allergens.map((t) => t.toJson()).toList();
     }
@@ -580,11 +589,14 @@ class Variation {
   bool? isMultiSelect;
   List<VariationValue>? variationValues;
 
+  /// Complimentary: how many of the group's complimentary options are free.
+  /// 0 / missing = the group has no free allowance.
+  int freeLimit = 0;
 
   Variation({
     this.name, this.headingText, this.min, this.max,
     this.isRequired, this.variationValues,
-    this.isMultiSelect,
+    this.isMultiSelect, this.freeLimit = 0,
   });
 
   Variation.fromJson(Map<String, dynamic> json) {
@@ -598,6 +610,7 @@ class Variation {
         ? (int.tryParse('${json['max']}') ?? 0)
         : 0;
     isRequired = '${json['required']}' == 'on';
+    freeLimit = _readFreeLimit(json['free_limit']);
     if (json['values'] != null) {
       variationValues = [];
       json['values'].forEach((v) {
@@ -617,12 +630,28 @@ class Variation {
     data['min'] = min;
     data['max'] = max;
     data['required'] = isRequired! ? 'on' : 'off';
+    if (freeLimit > 0) {
+      data['free_limit'] = freeLimit;
+    }
     if (variationValues != null) {
       data['values'] = variationValues!.map((v) => v.toJson()).toList();
     }
 
     return data;
   }
+}
+
+/// Only `true`, `1`, `"1"`, `"true"` and `"on"` mean complimentary.
+bool _readComplimentary(dynamic raw) {
+  if (raw is bool) return raw;
+  if (raw is num) return raw == 1;
+  final s = '$raw'.toLowerCase();
+  return s == '1' || s == 'true' || s == 'on';
+}
+
+int _readFreeLimit(dynamic raw) {
+  final n = int.tryParse('$raw') ?? 0;
+  return n > 0 ? n : 0;
 }
 
 class AddOns {
@@ -635,11 +664,19 @@ class AddOns {
   String? _image;
   bool _isDefault = false;
   bool? _allowQuantity;
+  int? _maxQuantity;
   List<ProductTag> _allergens = const [];
+  double? _lineTotal;
+  bool _isSplit = false;
+  bool _isComplimentary = false;
 
   AddOns({int? id, String? name, double? price, String? createdAt, String? updatedAt, double? tax, String? image,
-        bool isDefault = false, List<ProductTag> allergens = const [], bool? allowQuantity}) {
+        bool isDefault = false, List<ProductTag> allergens = const [], bool? allowQuantity, int? maxQuantity,
+        double? lineTotal, bool isSplit = false, bool isComplimentary = false}) {
+    _isComplimentary = isComplimentary;
     _allergens = allergens;
+    _lineTotal = lineTotal;
+    _isSplit = isSplit;
     _id = id;
     _name = name;
     _price = price;
@@ -648,6 +685,7 @@ class AddOns {
     _tax = tax;
     _image = image;
     _allowQuantity = allowQuantity;
+    _maxQuantity = maxQuantity;
     _isDefault = isDefault;
   }
 
@@ -664,11 +702,27 @@ class AddOns {
   /// opens, never chargeable, and the customer cannot turn it off.
   bool get isDefault => _isDefault;
 
+  /// Complimentary: takes part in its group's free allowance (see
+  /// [AddOnGroup.freeLimit]). A default is included already, so it never does.
+  bool get isComplimentary => _isComplimentary && !_isDefault;
+
   /// Admin's "Allow quantity" choice. Null when the API did not send one, and
   /// the group's selection type decides — see [AddOnGroup.showsStepper].
   bool? get allowQuantity => _allowQuantity;
 
+  /// Most portions of this add-on on one line. Null means no limit (also what
+  /// older servers send), so nothing changes until an admin sets one.
+  int? get maxQuantity => _maxQuantity;
+
   List<ProductTag> get allergens => _allergens;
+
+  /// A sold, partly-free add-on (some portions free, the rest charged) arrives
+  /// as one entry whose unit price would be an invented average. The server
+  /// sends the exact charge for all its portions instead; the till shows that
+  /// and the quantity, never a unit price. Null/false for everything else, so
+  /// ordinary add-ons read exactly as before.
+  double? get lineTotal => _lineTotal;
+  bool get isSplit => _isSplit && _lineTotal != null;
 
   /// What this add-on adds to the line. A default is included in the product
   /// price, so it adds nothing — mirrors AddOn::effectivePrice() server-side,
@@ -689,7 +743,12 @@ class AddOns {
     _allowQuantity = json['allow_quantity'] == null
         ? null
         : json['allow_quantity'] == true || '${json['allow_quantity']}' == '1';
+    final int? max = int.tryParse('${json['max_quantity']}');
+    _maxQuantity = max != null && max >= 1 ? max : null;
     _allergens = _readAllergens(json['allergens']);
+    _lineTotal = json['line_total'] == null ? null : double.tryParse('${json['line_total']}');
+    _isSplit = json['split'] == true;
+    _isComplimentary = _readComplimentary(json['is_complimentary']);
   }
 
   Map<String, dynamic> toJson() {
@@ -703,6 +762,12 @@ class AddOns {
     data['image'] = _image;
     data['is_default'] = _isDefault;
     if (_allowQuantity != null) data['allow_quantity'] = _allowQuantity;
+    if (_maxQuantity != null) data['max_quantity'] = _maxQuantity;
+    if (_isComplimentary) data['is_complimentary'] = true;
+    if (_lineTotal != null && _isSplit) {
+      data['line_total'] = _lineTotal;
+      data['split'] = true;
+    }
     if (_allergens.isNotEmpty) {
       data['allergens'] = _allergens.map((t) => t.toJson()).toList();
     }
@@ -722,6 +787,10 @@ class AddOnGroup {
   int? max;
   List<AddOns> addons;
 
+  /// Complimentary: how many portions of the group's complimentary add-ons are
+  /// free per unit sold. 0 / missing = no free allowance.
+  int freeLimit;
+
   AddOnGroup({
     this.id,
     this.name,
@@ -731,9 +800,33 @@ class AddOnGroup {
     this.min = 0,
     this.max,
     this.addons = const [],
+    this.freeLimit = 0,
   });
 
   bool get isSingle => selectionType == 'single';
+
+  /// Whether Max is reached. Included (default) add-ons do not count.
+  bool isAtMax(Set<int> selectedIds) =>
+      !isSingle &&
+      (max ?? 0) > 0 &&
+      addons.where((a) => !a.isDefault && selectedIds.contains(a.id)).length >=
+          max!;
+
+  /// Whether [addon] cannot be added to [selectedIds] because Max is reached.
+  bool blocks(AddOns addon, Set<int> selectedIds) =>
+      !addon.isDefault &&
+      !selectedIds.contains(addon.id) &&
+      isAtMax(selectedIds);
+
+  /// How many options Required / Min ask for.
+  int get minimum => !(isRequired || min > 0)
+      ? 0
+      : (isSingle || min < 1 ? 1 : min);
+
+  /// Defaults satisfy Min: the product comes with them.
+  bool meetsMin(Set<int> selectedIds) =>
+      addons.where((a) => a.isDefault || selectedIds.contains(a.id)).length >=
+      minimum;
 
   /// Whether a selected [addon] gets a plus/minus stepper. A default never
   /// does; otherwise the admin's flag wins, and without one only
@@ -749,6 +842,7 @@ class AddOnGroup {
         isRequired = json['is_required'] == true || '${json['is_required']}' == '1',
         min = int.tryParse('${json['min']}') ?? 0,
         max = json['max'] == null ? null : int.tryParse('${json['max']}'),
+        freeLimit = _readFreeLimit(json['free_limit']),
         addons = [] {
     if (json['addons'] != null) {
       json['addons'].forEach((v) {
@@ -766,6 +860,7 @@ class AddOnGroup {
       'is_required': isRequired,
       'min': min,
       'max': max,
+      if (freeLimit > 0) 'free_limit': freeLimit,
       'addons': addons.map((v) => v.toJson()).toList(),
     };
   }

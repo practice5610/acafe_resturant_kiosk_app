@@ -177,6 +177,18 @@ class _SaveRepo implements PosReceiptSaveChangesRepo {
   int calls = 0;
   Completer<void>? hold;
 
+  /// What the preview endpoint answers; null = it cannot be reached.
+  Map<String, Object>? preview = const {'new_total': 11, 'difference': 0};
+
+  @override
+  Future<ApiResponseModel> previewChanges({
+    required int orderId,
+    required List<CartModel> editLines,
+  }) async =>
+      preview == null
+          ? ApiResponseModel.withError('offline')
+          : ApiResponseModel.withSuccess(_ok(preview!));
+
   @override
   Future<ApiResponseModel> saveChanges({
     required int orderId,
@@ -469,6 +481,39 @@ void main() {
         findsWidgets,
       );
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the confirm dialog quotes the server figure, not its own',
+        (tester) async {
+      final save = _SaveRepo(server, 9.2)
+        ..preview = const {'new_total': 9.2, 'difference': -1.8};
+      di.sl.registerSingleton<PosReceiptSaveChangesRepo>(save);
+      await pumpScreen(tester);
+      await reopen(tester);
+
+      // Nothing was edited on the till, yet the server says money moves.
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('does not refund the difference of € 1.80'), findsOneWidget);
+      expect(find.textContaining('Overpaid'), findsOneWidget);
+      expect(save.calls, 0);
+    });
+
+    testWidgets('without a server figure nothing is confirmed or saved',
+        (tester) async {
+      final save = _SaveRepo(server, 14.5)..preview = null;
+      di.sl.registerSingleton<PosReceiptSaveChangesRepo>(save);
+      await pumpScreen(tester);
+      await reopen(tester);
+
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Save changes?'), findsNothing);
+      expect(find.text('New total unavailable'), findsOneWidget);
+      expect(find.textContaining("Nothing was saved"), findsOneWidget);
+      expect(save.calls, 0);
     });
 
     testWidgets('Save cannot be sent twice while the first save is in flight',

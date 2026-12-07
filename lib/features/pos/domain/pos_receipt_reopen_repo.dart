@@ -1,6 +1,7 @@
 import 'package:acafe_customer/common/models/api_response_model.dart';
 import 'package:acafe_customer/data/datasource/remote/dio/dio_client.dart';
 import 'package:acafe_customer/data/datasource/remote/exception/api_error_handler.dart';
+import 'package:acafe_customer/features/pos/domain/pos_receipt_save_changes_repo.dart';
 
 /// POST /api/v1/kiosk/manager/transactions/{id}/reopen
 ///
@@ -21,6 +22,7 @@ class PosReceiptReopenRepo {
         data: {
           if (reason != null && reason.trim().isNotEmpty)
             'reason': reason.trim(),
+          ...posReceiptCapabilities,
         },
       );
       return ApiResponseModel.withSuccess(response);

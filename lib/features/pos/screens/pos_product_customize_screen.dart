@@ -1,10 +1,14 @@
 import 'package:acafe_customer/features/pos/widgets/pos_order_more_menu.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_discard_guard.dart';
+import 'package:acafe_customer/common/widgets/add_on_cap_fade.dart';
 import 'package:acafe_customer/common/models/cart_model.dart';
+import 'package:acafe_customer/common/widgets/add_on_plus_fade.dart';
 import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:acafe_customer/common/providers/product_provider.dart';
 import 'package:acafe_customer/features/cart/domain/cart_line_matcher.dart';
 import 'package:acafe_customer/features/cart/providers/cart_provider.dart';
+import 'package:acafe_customer/features/kiosk/domain/complimentary_labels.dart';
+import 'package:acafe_customer/helper/complimentary_helper.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_allergen.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_cart_totals.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_customize_scroll.dart';
@@ -1151,7 +1155,8 @@ class _VariationSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionTitle(title),
+        _SectionTitle(withFreeCount(context, title,
+            ComplimentaryHelper.announcedForVariation(variation))),
         LayoutBuilder(
           builder: (context, constraints) {
             final double cardWidth = _optionCardWidth(constraints.maxWidth);
@@ -1164,6 +1169,8 @@ class _VariationSection extends StatelessWidget {
                     width: cardWidth,
                     name: values[i].level?.trim() ?? '',
                     price: values[i].optionPrice ?? 0,
+                    free: isOptionFree(
+                        productProvider, variationIndex, variation, i),
                     selected:
                         productProvider.selectedVariations[variationIndex][i] ??
                             false,
@@ -1200,6 +1207,9 @@ class _OptionCard extends StatelessWidget {
   final double? width;
   final String name;
   final double price;
+
+  /// Covered by the group's free allowance: "Free" replaces the price.
+  final bool free;
   final bool selected;
   final VoidCallback onTap;
 
@@ -1207,6 +1217,7 @@ class _OptionCard extends StatelessWidget {
     this.width,
     required this.name,
     required this.price,
+    this.free = false,
     required this.selected,
     required this.onTap,
   });
@@ -1251,7 +1262,9 @@ class _OptionCard extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                PosHomeSpec.formatPrice(price),
+                free
+                    ? complimentaryFreeLabel(context)
+                    : PosHomeSpec.formatPrice(price),
                 textAlign: TextAlign.center,
                 style: swiss721Light.copyWith(
                   fontSize: PosCustomizeSpec.optionPriceSize,
@@ -1300,7 +1313,8 @@ class _AddOnsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionTitle(_title(context)),
+        _SectionTitle(withFreeCount(context, _title(context),
+            ComplimentaryHelper.announcedForAddOns(group))),
         LayoutBuilder(
           builder: (context, constraints) {
             final double cardWidth = _optionCardWidth(constraints.maxWidth);
@@ -1321,31 +1335,21 @@ class _AddOnsSection extends StatelessWidget {
                               ? (productProvider.addOnQtyList[index] ?? 1)
                               : 1;
                       final bool isDefault = addon.isDefault;
-                      return _AddOnCard(
-                        width: cardWidth,
-                        name: addon.name ?? '',
-                        priceDelta: addon.effectivePrice,
-                        selected: selected,
-                        isDefault: isDefault,
-                        quantity: quantity,
-                        showQuantity: selected && group.showsStepper(addon),
-                        onTap: () {
-                          if (isDefault) return;
-                          productProvider.toggleAddOnInGroup(
-                            index: index,
-                            isSingle: group.isSingle,
-                            groupIndexes: groupIndexes,
-                            isRequired: group.isRequired,
-                            maxSelect: group.max,
-                            defaultIndexes: defaultIndexes,
-                          );
-                        },
-                        onIncrement: () =>
-                            productProvider.setAddOnQuantity(true, index),
-                        onDecrement: () {
-                          if (quantity > 1) {
-                            productProvider.setAddOnQuantity(false, index);
-                          } else {
+                      return AddOnCapFade(
+                        blocked: productProvider.isAddOnBlocked(product, group, addon),
+                        child: _AddOnCard(
+                          width: cardWidth,
+                          name: addon.name ?? '',
+                          priceDelta: addon.effectivePrice,
+                          free: selected &&
+                              isAddOnFree(
+                                  productProvider, product, addon, quantity),
+                          selected: selected,
+                          isDefault: isDefault,
+                          quantity: quantity,
+                          showQuantity: selected && group.showsStepper(addon),
+                          onTap: () {
+                            if (isDefault) return;
                             productProvider.toggleAddOnInGroup(
                               index: index,
                               isSingle: group.isSingle,
@@ -1354,9 +1358,27 @@ class _AddOnsSection extends StatelessWidget {
                               maxSelect: group.max,
                               defaultIndexes: defaultIndexes,
                             );
-                          }
-                        },
-                      );
+                          },
+                          canIncrement:
+                              productProvider.canAddMoreOfAddOn(index),
+                          onIncrement: () =>
+                              productProvider.setAddOnQuantity(true, index),
+                          onDecrement: () {
+                            if (quantity > 1) {
+                              productProvider.setAddOnQuantity(false, index);
+                            } else {
+                              productProvider.toggleAddOnInGroup(
+                                index: index,
+                                isSingle: group.isSingle,
+                                groupIndexes: groupIndexes,
+                                isRequired: group.isRequired,
+                                maxSelect: group.max,
+                                defaultIndexes: defaultIndexes,
+                              );
+                            }
+                          },
+                        ),
+);
                     }),
               ],
             );
@@ -1374,6 +1396,7 @@ class _AddOnCard extends StatelessWidget {
   final double width;
   final String name;
   final double priceDelta;
+  final bool free;
   final bool selected;
   final bool isDefault;
   final int quantity;
@@ -1382,10 +1405,14 @@ class _AddOnCard extends StatelessWidget {
   final VoidCallback onIncrement;
   final VoidCallback onDecrement;
 
+  /// False once the add-on holds its Max qty: the + is shown faded.
+  final bool canIncrement;
+
   const _AddOnCard({
     required this.width,
     required this.name,
     required this.priceDelta,
+    this.free = false,
     required this.selected,
     this.isDefault = false,
     required this.quantity,
@@ -1393,6 +1420,7 @@ class _AddOnCard extends StatelessWidget {
     required this.onTap,
     required this.onIncrement,
     required this.onDecrement,
+    this.canIncrement = true,
   });
 
   @override
@@ -1402,9 +1430,11 @@ class _AddOnCard extends StatelessWidget {
         isDefault ? PosCustomizeSpec.includedBorder : PosHomeSpec.ink;
     final Color bg =
         isDefault ? PosCustomizeSpec.includedBg : PosCustomizeSpec.optionCardBg;
-    final String priceText = priceDelta > 0
-        ? kioskAddonPriceLabel(priceDelta)
-        : PosHomeSpec.formatPrice(0);
+    final String priceText = free
+        ? complimentaryFreeLabel(context)
+        : priceDelta > 0
+            ? kioskAddonPriceLabel(priceDelta)
+            : PosHomeSpec.formatPrice(0);
     final BorderRadius radius =
         BorderRadius.circular(PosCustomizeSpec.optionCardRadius);
 
@@ -1477,7 +1507,10 @@ class _AddOnCard extends StatelessWidget {
                   top: 0,
                   bottom: 0,
                   child: Center(
-                    child: _StepGlyph(label: '+', onTap: onIncrement),
+                    child: AddOnPlusFade(
+                      canIncrement: canIncrement,
+                      child: _StepGlyph(label: '+', onTap: onIncrement),
+                    ),
                   ),
                 ),
               ],
@@ -1576,7 +1609,8 @@ class _CupCanSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionTitle(title),
+        _SectionTitle(withFreeCount(context, title,
+            ComplimentaryHelper.announcedForVariation(variation))),
         LayoutBuilder(
           builder: (context, constraints) {
             final double cardWidth = _optionCardWidth(constraints.maxWidth);
@@ -1589,6 +1623,8 @@ class _CupCanSection extends StatelessWidget {
                     width: cardWidth,
                     name: values[i].level?.trim() ?? '',
                     price: values[i].optionPrice ?? 0,
+                    free: isOptionFree(
+                        productProvider, variationIndex, variation, i),
                     selected:
                         productProvider.selectedVariations[variationIndex][i] ??
                             false,

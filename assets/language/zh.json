@@ -838,6 +838,8 @@
   "added_to_your_favorites": "Added to your favorites!",
   "removed_from_your_favorites": "Removed from your favorites!",
   "would_you_like_to_add_extras": "要添加配料吗？",
+  "complimentary_free": "免费",
+  "complimentary_count": "{n}份免费",
   "choose_up_to": "最多选择",
   "choose_an_option": "请选择一项",
   "go_to_checkout": "前往结账",

@@ -36,7 +36,10 @@ String? posReceiptUnit(CartModel line) {
   return null;
 }
 
-List<PosReceiptNote> posReceiptNotes(CartModel line) {
+/// [showQuantities] prefixes an add-on sold more than once ("2× Oat milk"), for
+/// the record of a settled sale.
+List<PosReceiptNote> posReceiptNotes(CartModel line,
+    {bool showQuantities = false}) {
   final List<PosReceiptNote> notes = [];
 
   if (line.isDeal) {
@@ -45,7 +48,8 @@ List<PosReceiptNote> posReceiptNotes(CartModel line) {
       if (name.isNotEmpty) {
         notes.add(PosReceiptNote(included: true, label: name));
       }
-      notes.addAll(posReceiptNotes(component));
+      notes.addAll(
+          posReceiptNotes(component, showQuantities: showQuantities));
     }
     return notes;
   }
@@ -67,18 +71,22 @@ List<PosReceiptNote> posReceiptNotes(CartModel line) {
     }
   }
 
-  final Set<int> selectedAddOnIds = {
+  final Map<int, int> selectedAddOns = {
     for (final AddOn addOn in line.addOnIds ?? const [])
-      if (addOn.id != null) addOn.id!,
+      if (addOn.id != null) addOn.id!: addOn.quantity ?? 1,
   };
 
   for (final AddOns addOn in product?.addOns ?? const []) {
     final int? id = addOn.id;
     final String name = addOn.name ?? '';
     if (id == null || name.isEmpty) continue;
-    if (selectedAddOnIds.contains(id)) {
+    final int? quantity = selectedAddOns[id];
+    if (quantity != null) {
       if (!addOn.isDefault) {
-        notes.add(PosReceiptNote(included: true, label: name));
+        notes.add(PosReceiptNote(
+          included: true,
+          label: showQuantities && quantity > 1 ? '$quantity× $name' : name,
+        ));
       }
     } else if (addOn.isDefault) {
       notes.add(PosReceiptNote(included: false, label: name));

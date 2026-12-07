@@ -49,6 +49,7 @@ class ProductHelper{
         ..write(group.min)
         ..write(':')
         ..write(group.max)
+        ..write(group.freeLimit > 0 ? ':free${group.freeLimit}' : '')
         ..write('=');
       for (final VariationValue value
           in group.variationValues ?? const <VariationValue>[]) {
@@ -56,6 +57,7 @@ class ProductHelper{
           ..write(value.level)
           ..write('@')
           ..write(value.optionPrice)
+          ..write(value.isComplimentary ? '@free' : '')
           ..write(',');
       }
       buffer.write(';');
@@ -68,6 +70,7 @@ class ProductHelper{
         ..write(group.name)
         ..write(':')
         ..write(group.selectionType)
+        ..write(group.freeLimit > 0 ? ':free${group.freeLimit}' : '')
         ..write('=');
       for (final AddOns addon in group.addons) {
         buffer
@@ -76,6 +79,7 @@ class ProductHelper{
           ..write(addon.name)
           ..write('@')
           ..write(addon.price)
+          ..write(addon.isComplimentary ? '@free' : '')
           ..write(',');
       }
       buffer.write(';');

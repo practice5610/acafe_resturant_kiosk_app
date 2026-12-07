@@ -85,6 +85,14 @@ class _PosReceiptDetailPanelState extends State<PosReceiptDetailPanel> {
   /// Empty outside edit mode. Updated by [showPosReceiptEditLineDialog].
   final ValueNotifier<List<CartModel>> _editLines = ValueNotifier(const []);
 
+  /// What the server says the edited receipt will total. The till has no
+  /// arithmetic of its own for this: see [PosReceiptSaveChangesRepo].
+  final ValueNotifier<_EditEstimate> _estimate =
+      ValueNotifier(const _EditEstimate.unchanged());
+
+  /// Only the newest preview request may write [_estimate].
+  int _estimateRequest = 0;
+
   /// True while save-changes is in flight. The confirm dialog closes before
   /// the request goes out, so without this the sidebar's Save stays live and a
   /// second tap re-submits a receipt the first one already closed.
@@ -102,6 +110,7 @@ class _PosReceiptDetailPanelState extends State<PosReceiptDetailPanel> {
     if (oldWidget.receipt?.id != widget.receipt?.id) {
       _sidebarMode.value = _ReceiptSidebarMode.view;
       _editLines.value = const [];
+      _resetEstimate();
     }
     if (oldWidget.receipt?.id != widget.receipt?.id ||
         oldWidget.receipt?.customerName != widget.receipt?.customerName ||
@@ -124,7 +133,66 @@ class _PosReceiptDetailPanelState extends State<PosReceiptDetailPanel> {
     _sidebarMode.dispose();
     _editLines.dispose();
     _saving.dispose();
+    _estimate.dispose();
     super.dispose();
+  }
+
+  /// The server's own sentence when it refused the question (a receipt sold
+  /// with free items, asked by a till that cannot price them). Null otherwise.
+  String? _estimateRefusal;
+
+  void _resetEstimate() {
+    _estimateRefusal = null;
+    _estimateRequest++;
+    _estimate.value = const _EditEstimate.unchanged();
+  }
+
+  /// Asks the server what saving the current edit lines would store. Null when
+  /// it could not say, or a newer edit has since overtaken the question.
+  Future<_EditEstimate?> _refreshEstimate(PosReceiptDetail receipt) async {
+    final int request = ++_estimateRequest;
+    _estimate.value = const _EditEstimate.loading();
+    final result = await sl<PosReceiptSaveChangesRepo>().previewChanges(
+      orderId: receipt.id,
+      editLines: _editLines.value,
+    );
+    if (!mounted || request != _estimateRequest) return null;
+    _estimateRefusal = result.isSuccess ? null : posReceiptRefusalText(result.error);
+    final Object? body = result.isSuccess ? result.response?.data : null;
+    final double? total = _savedTotal(body);
+    final double? difference =
+        body is Map ? double.tryParse('${body['difference']}') : null;
+    final _EditEstimate estimate = total == null || difference == null
+        ? const _EditEstimate.failed()
+        : _EditEstimate.ready(total, difference);
+    _estimate.value = estimate;
+    return estimate.total == null ? null : estimate;
+  }
+
+  /// Save: a fresh figure from the server, then the confirm dialog. Without
+  /// one there is nothing honest to confirm, so nothing is saved.
+  Future<void> _confirmChanges(PosReceiptDetail receipt) async {
+    if (_estimate.value.isLoading) return;
+    final _EditEstimate? estimate = await _refreshEstimate(receipt);
+    if (!mounted) return;
+    if (estimate == null) {
+      if (_estimate.value.hasFailed) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(_estimateRefusal ??
+                "Couldn't calculate the new total. Nothing was saved."),
+          ),
+        );
+      }
+      return;
+    }
+    showPosReceiptConfirmChangesDialog(
+      context: context,
+      receipt: receipt,
+      newTotal: estimate.total!,
+      delta: estimate.delta,
+      onConfirm: () => _saveChanges(receipt, estimate.total!),
+    );
   }
 
   Future<void> _saveChanges(PosReceiptDetail receipt, double estimate) async {
@@ -140,7 +208,9 @@ class _PosReceiptDetailPanelState extends State<PosReceiptDetailPanel> {
     if (!result.isSuccess) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(result.error?.toString() ?? 'Failed to save changes'),
+          content: Text(posReceiptRefusalText(result.error) ??
+              result.error?.toString() ??
+              'Failed to save changes'),
         ),
       );
       return;
@@ -158,6 +228,7 @@ class _PosReceiptDetailPanelState extends State<PosReceiptDetailPanel> {
         // The card closes on its own clock; the panel may be gone by then.
         if (!mounted) return;
         _editLines.value = const [];
+        _resetEstimate();
         _sidebarMode.value = _ReceiptSidebarMode.view;
       },
     );
@@ -189,24 +260,16 @@ class _PosReceiptDetailPanelState extends State<PosReceiptDetailPanel> {
               receipt: receipt,
               editLinesNotifier: _editLines,
               savingNotifier: _saving,
+              estimateNotifier: _estimate,
               imageBaseUrl: widget.imageBaseUrl,
               nameController: _name,
               tableController: _table,
               onDiscard: () {
                 _editLines.value = const [];
+                _resetEstimate();
                 _sidebarMode.value = _ReceiptSidebarMode.view;
               },
-              onSaveChanges: () {
-                final delta = _computeEditDelta(receipt, _editLines.value);
-                final newTotal = receipt.total + delta;
-                showPosReceiptConfirmChangesDialog(
-                  context: context,
-                  receipt: receipt,
-                  newTotal: newTotal,
-                  delta: delta,
-                  onConfirm: () => _saveChanges(receipt, newTotal),
-                );
-              },
+              onSaveChanges: () => _confirmChanges(receipt),
               onEditLine: (index) {
                 final lines = _editLines.value;
                 if (index >= lines.length) return;
@@ -218,6 +281,7 @@ class _PosReceiptDetailPanelState extends State<PosReceiptDetailPanel> {
                     final updated = List<CartModel>.from(_editLines.value);
                     updated[index] = posApplyLineEdits(lines[index], edits);
                     _editLines.value = updated;
+                    _refreshEstimate(receipt);
                   },
                 );
               },
@@ -277,6 +341,7 @@ class _PosReceiptDetailPanelState extends State<PosReceiptDetailPanel> {
                                       if (result.isSuccess) {
                                         _editLines.value =
                                             List<CartModel>.from(receipt.lines);
+                                        _resetEstimate();
                                         _sidebarMode.value =
                                             _ReceiptSidebarMode.edit;
                                       } else {
@@ -285,7 +350,8 @@ class _PosReceiptDetailPanelState extends State<PosReceiptDetailPanel> {
                                             .showSnackBar(
                                           SnackBar(
                                             content: Text(
-                                              (result.error?.toString()) ??
+                                              posReceiptRefusalText(result.error) ??
+                                                  (result.error?.toString()) ??
                                                   'Failed to reopen receipt',
                                             ),
                                           ),
@@ -391,6 +457,7 @@ class _Body extends StatelessWidget {
             // A record, not a control: no stepper, no EDIT.
             quantityOnly: true,
             showInstruction: true,
+          showAddOnQuantities: true,
           );
         },
       ),
@@ -536,41 +603,38 @@ class _HalfOutlinedButton extends StatelessWidget {
 
 // ── Edit-mode sidebar (State 11, Figma 1915:20926) ───────────────────────────
 
-/// Computes the add-on price delta between the original receipt lines and the
-/// current edited lines. Positive = extra charge; negative = refund.
-double _computeEditDelta(PosReceiptDetail receipt, List<CartModel> editLines) {
-  double delta = 0;
-  final orig = receipt.lines;
-  for (int i = 0; i < editLines.length && i < orig.length; i++) {
-    final origIds = {
-      for (final a in orig[i].addOnIds ?? const <AddOn>[])
-        if (a.id != null) a.id!
-    };
-    final editIds = {
-      for (final a in editLines[i].addOnIds ?? const <AddOn>[])
-        if (a.id != null) a.id!
-    };
-    final qty = (editLines[i].quantity ?? 1).toDouble();
-    // A changed size/milk/extra moves the unit price by its surcharge.
-    delta += (posLineVariationSurcharge(editLines[i]) -
-            posLineVariationSurcharge(orig[i])) *
-        qty;
-    for (final group
-        in editLines[i].product?.effectiveAddOnGroups ?? const []) {
-      for (final addon in group.addons) {
-        final id = addon.id;
-        if (id == null) continue;
-        final wasSelected = origIds.contains(id);
-        final isSelected = editIds.contains(id);
-        if (isSelected && !wasSelected) {
-          delta += addon.effectivePrice * qty;
-        } else if (!isSelected && wasSelected) {
-          delta -= addon.effectivePrice * qty;
-        }
-      }
-    }
-  }
-  return delta;
+/// The server's figure for the receipt as currently edited.
+class _EditEstimate {
+  /// Null while loading or failed. Also null when nothing has been edited yet,
+  /// where the receipt's own total stands.
+  final double? total;
+
+  /// Positive = to charge; negative = to refund.
+  final double delta;
+  final bool isLoading;
+  final bool hasFailed;
+
+  const _EditEstimate.unchanged()
+      : total = null,
+        delta = 0,
+        isLoading = false,
+        hasFailed = false;
+
+  const _EditEstimate.loading()
+      : total = null,
+        delta = 0,
+        isLoading = true,
+        hasFailed = false;
+
+  const _EditEstimate.failed()
+      : total = null,
+        delta = 0,
+        isLoading = false,
+        hasFailed = true;
+
+  const _EditEstimate.ready(double this.total, this.delta)
+      : isLoading = false,
+        hasFailed = false;
 }
 
 // ─── Amber for REOPENED badges; the "To charge" row's type is TextTones.warning
@@ -590,6 +654,7 @@ class _EditModeSidebar extends StatelessWidget {
 
   /// While true, Save and both Discards are inert — see the panel's `_saving`.
   final ValueNotifier<bool> savingNotifier;
+  final ValueNotifier<_EditEstimate> estimateNotifier;
   final String? imageBaseUrl;
   final TextEditingController nameController;
   final TextEditingController tableController;
@@ -605,6 +670,7 @@ class _EditModeSidebar extends StatelessWidget {
     required this.receipt,
     required this.editLinesNotifier,
     required this.savingNotifier,
+    required this.estimateNotifier,
     required this.imageBaseUrl,
     required this.nameController,
     required this.tableController,
@@ -645,19 +711,16 @@ class _EditModeSidebar extends StatelessWidget {
             ),
           ),
         ),
-        ValueListenableBuilder<List<CartModel>>(
-          valueListenable: editLinesNotifier,
-          builder: (context, lines, _) {
-            final delta = _computeEditDelta(receipt, lines);
-            return _EditModeTotals(
-              subtotal: receipt.subtotal,
-              discount: receipt.discount,
-              tip: receipt.tip,
-              total: receipt.total,
-              delta: delta,
-              methodLabel: receipt.methodLabel,
-            );
-          },
+        ValueListenableBuilder<_EditEstimate>(
+          valueListenable: estimateNotifier,
+          builder: (context, estimate, _) => _EditModeTotals(
+            subtotal: receipt.subtotal,
+            discount: receipt.discount,
+            tip: receipt.tip,
+            total: receipt.total,
+            estimate: estimate,
+            methodLabel: receipt.methodLabel,
+          ),
         ),
         ValueListenableBuilder<bool>(
           valueListenable: savingNotifier,
@@ -815,7 +878,7 @@ class _EditModeTotals extends StatelessWidget {
   final double discount;
   final double tip;
   final double total;
-  final double delta;
+  final _EditEstimate estimate;
   final String methodLabel;
 
   const _EditModeTotals({
@@ -823,13 +886,19 @@ class _EditModeTotals extends StatelessWidget {
     required this.discount,
     required this.tip,
     required this.total,
-    required this.delta,
+    required this.estimate,
     required this.methodLabel,
   });
 
   @override
   Widget build(BuildContext context) {
+    final double delta = estimate.delta;
     final bool hasCharge = delta.abs() >= 0.005;
+    final String? pending = estimate.isLoading
+        ? 'Calculating new total…'
+        : estimate.hasFailed
+            ? 'New total unavailable'
+            : null;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -840,6 +909,20 @@ class _EditModeTotals extends StatelessWidget {
           tip: tip,
           total: total,
         ),
+        if (pending != null)
+          Container(
+            height: 40,
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(
+                horizontal: PosHomeSpec.panelPaddingH),
+            decoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: PosHomeSpec.hairline)),
+            ),
+            child: Text(
+              pending,
+              style: loewBold.copyWith(fontSize: 13, color: TextTones.warning),
+            ),
+          ),
         if (hasCharge)
           Container(
             height: 40,
@@ -936,6 +1019,7 @@ class _EditableLineRow extends StatelessWidget {
           imageUrl: imageUrl ?? '',
           quantityOnly: true,
           showInstruction: true,
+          showAddOnQuantities: true,
         ),
         Positioned(
           right: PosHomeSpec.panelPaddingH,

@@ -1,3 +1,5 @@
+import 'package:acafe_customer/helper/custom_snackbar_helper.dart';
+import 'package:acafe_customer/common/widgets/add_on_cap_fade.dart';
 import 'package:acafe_customer/common/models/cart_model.dart';
 import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_cart_totals.dart';
@@ -13,6 +15,7 @@ import 'package:acafe_customer/helper/price_converter_helper.dart';
 import 'package:acafe_customer/helper/product_helper.dart';
 import 'package:acafe_customer/theme/text_legibility.dart';
 import 'package:acafe_customer/utill/styles.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 // ── palette ───────────────────────────────────────────────────────────────────
@@ -71,6 +74,7 @@ CartModel posApplyLineEdits(CartModel line, PosReceiptLineEdits edits) {
     line.product,
     edits.flags,
     instruction: edits.instruction,
+    isSold: line.isSold,
   );
 }
 
@@ -122,6 +126,7 @@ class _EditLineScreenState extends State<_EditLineScreen> {
   late List<List<bool?>> _flags;
   late Set<int> _selectedAddonIds;
   late Set<int> _origAddonIds;
+  late Map<int, int> _origQuantities;
   late Map<int, AddOns> _addOnById;
   String? _note;
 
@@ -132,10 +137,11 @@ class _EditLineScreenState extends State<_EditLineScreen> {
     final src = widget.line.variations ?? const [];
     _flags = [for (final row in src) List<bool?>.from(row)];
 
-    _origAddonIds = {
+    _origQuantities = {
       for (final a in widget.line.addOnIds ?? const <AddOn>[])
-        if (a.id != null) a.id!,
+        if (a.id != null) a.id!: a.quantity ?? 1,
     };
+    _origAddonIds = _origQuantities.keys.toSet();
     _selectedAddonIds = Set<int>.from(_origAddonIds);
     _note = widget.line.instruction;
 
@@ -152,7 +158,10 @@ class _EditLineScreenState extends State<_EditLineScreen> {
   PosReceiptLineEdits get _edits => PosReceiptLineEdits(
         flags: _flags,
         addOnIds: [
-          for (final id in _selectedAddonIds) AddOn(id: id, quantity: 1),
+          // An add-on the line was sold with keeps its quantity; a new one
+          // is one.
+          for (final id in _selectedAddonIds)
+            AddOn(id: id, quantity: _origQuantities[id] ?? 1),
         ],
         instruction: _note,
       );
@@ -164,18 +173,48 @@ class _EditLineScreenState extends State<_EditLineScreen> {
     double origTotal = 0;
     double newTotal = 0;
     for (final entry in _addOnById.entries) {
-      final price = entry.value.effectivePrice;
+      // The receipt hands sold add-ons over at their sold price. A partly-free
+      // one hands over its exact line total instead (its unit price is an
+      // average, never multiplied).
+      final price = entry.value.isSplit
+          ? entry.value.lineTotal!
+          : entry.value.effectivePrice * (_origQuantities[entry.key] ?? 1);
       if (_origAddonIds.contains(entry.key)) origTotal += price;
       if (_selectedAddonIds.contains(entry.key)) newTotal += price;
     }
     return newTotal - origTotal;
   }
 
-  /// Add-ons plus option surcharges, per unit.
-  double get _priceDelta =>
-      _addonDelta +
-      posLineVariationSurcharge(_preview) -
-      posLineVariationSurcharge(widget.line);
+  /// Whether the picks of a group with a free allowance were changed.
+  bool get _changesFreeGroup {
+    final List<Variation> variations = widget.line.product?.variations ?? const [];
+    final List<List<bool?>> before = widget.line.variations ?? const [];
+    for (int i = 0; i < variations.length && i < _flags.length; i++) {
+      if (variations[i].freeLimit > 0 &&
+          i < before.length &&
+          !listEquals(before[i], _flags[i])) {
+        return true;
+      }
+    }
+    return _addOnGroups.any((group) =>
+        group.freeLimit > 0 &&
+        group.addons.any((a) =>
+            _origAddonIds.contains(a.id) != _selectedAddonIds.contains(a.id)));
+  }
+
+  /// What the edit moves the line by, for the CTA. Null when the till cannot
+  /// know it: the server re-prices the discount on a discounted line whose
+  /// option surcharge changes. The sidebar then shows the server's figure.
+  double? get _priceDelta {
+    final double surcharge = posLineVariationSurcharge(_preview) -
+        posLineVariationSurcharge(widget.line);
+    if (surcharge.abs() >= 0.005 && (widget.line.discountAmount ?? 0) > 0) {
+      return null;
+    }
+    // A group with free picks: only the server knows which are charged.
+    if (_changesFreeGroup) return null;
+    return (_addonDelta + surcharge) * (widget.line.quantity ?? 1);
+  }
 
   /// Same rules as the customize screen (ProductProvider.setCartVariationIndex):
   /// a required single choice always holds exactly one pick, an optional one
@@ -203,13 +242,33 @@ class _EditLineScreenState extends State<_EditLineScreen> {
   }
 
   void _toggleAddon(int id) {
+    final AddOnGroup? group = _groupOf(id);
     setState(() {
       if (_selectedAddonIds.contains(id)) {
         _selectedAddonIds.remove(id);
-      } else {
-        _selectedAddonIds.add(id);
+        return;
       }
+      if (group != null) {
+        // A single choice with a rule swaps its pick; a full group stays put.
+        if (group.isSingle && (group.isRequired || group.max != null)) {
+          _selectedAddonIds.removeAll(
+              group.addons.where((a) => !a.isDefault).map((a) => a.id));
+        } else if (group.isAtMax(_selectedAddonIds)) {
+          return;
+        }
+      }
+      _selectedAddonIds.add(id);
     });
+  }
+
+  List<AddOnGroup> get _addOnGroups =>
+      widget.line.product?.effectiveAddOnGroups ?? const [];
+
+  AddOnGroup? _groupOf(int id) {
+    for (final group in _addOnGroups) {
+      if (group.addons.any((a) => a.id == id)) return group;
+    }
+    return null;
   }
 
   /// The same "Add Note" modal the customize screen opens (Figma 1915:14827),
@@ -225,6 +284,19 @@ class _EditLineScreenState extends State<_EditLineScreen> {
   }
 
   void _confirm() {
+    // As the server does: rules apply only when the add-ons changed.
+    final bool changed = _selectedAddonIds.length != _origAddonIds.length ||
+        !_selectedAddonIds.containsAll(_origAddonIds);
+    if (changed) {
+      for (final group in _addOnGroups) {
+        if (!group.meetsMin(_selectedAddonIds)) {
+          showCustomSnackBarHelper(
+              '${group.name ?? ''}: choose at least ${group.minimum}',
+              isError: true);
+          return;
+        }
+      }
+    }
     final edits = _edits;
     Navigator.of(context).pop();
     widget.onConfirm(edits);
@@ -342,6 +414,10 @@ class _LeftPanel extends StatelessWidget {
                 group: group,
                 selectedAddonIds: selectedAddonIds,
                 onToggle: onToggleAddon,
+                soldQuantities: {
+                  for (final a in line.addOnIds ?? const <AddOn>[])
+                    if (a.id != null) a.id!: a.quantity ?? 1,
+                },
               ),
               const SizedBox(height: 24),
             ],
@@ -487,10 +563,15 @@ class _AddonSection extends StatelessWidget {
   final Set<int> selectedAddonIds;
   final void Function(int id) onToggle;
 
+  /// Portions each add-on was sold with, by id. Only read for a partly-free
+  /// add-on, whose tile says "×3 · €1.10" rather than a unit price.
+  final Map<int, int> soldQuantities;
+
   const _AddonSection({
     required this.group,
     required this.selectedAddonIds,
     required this.onToggle,
+    this.soldQuantities = const {},
   });
 
   @override
@@ -509,12 +590,20 @@ class _AddonSection extends StatelessWidget {
           children: [
             for (final addon in group.addons)
               if (addon.id != null)
-                _OptionTile(
-                  name: addon.name?.trim() ?? '',
-                  price: addon.effectivePrice,
-                  selected: selectedAddonIds.contains(addon.id),
-                  onTap: () => onToggle(addon.id!),
-                  priceSigned: true,
+                AddOnCapFade(
+                  blocked: group.blocks(addon, selectedAddonIds),
+                  child: _OptionTile(
+                    name: addon.name?.trim() ?? '',
+                    price: addon.effectivePrice,
+                    // A partly-free add-on has no honest unit price: show the
+                    // portions and what they cost together instead.
+                    priceText: addon.isSplit && soldQuantities.containsKey(addon.id)
+                        ? '×${soldQuantities[addon.id]} · ${PosHomeSpec.formatPrice(addon.lineTotal ?? 0)}'
+                        : null,
+                    selected: selectedAddonIds.contains(addon.id),
+                    onTap: () => onToggle(addon.id!),
+                    priceSigned: true,
+                  ),
                 ),
           ],
         ),
@@ -543,6 +632,9 @@ class _SectionTitle extends StatelessWidget {
 class _OptionTile extends StatelessWidget {
   final String name;
   final double price;
+
+  /// Replaces the formatted [price] when set.
+  final String? priceText;
   final bool selected;
   final VoidCallback onTap;
   final bool priceSigned;
@@ -553,9 +645,11 @@ class _OptionTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.priceSigned = false,
+    this.priceText,
   });
 
   String _priceLabel() {
+    if (priceText != null) return priceText!;
     if (price <= 0) return PosHomeSpec.formatPrice(0);
     final formatted = PriceConverterHelper.convertPrice(price);
     if (!priceSigned) return formatted;
@@ -640,7 +734,7 @@ class _RightSidebar extends StatelessWidget {
     final String price = PosHomeSpec.formatPrice(kioskLineUnitPrice(preview));
     final String? unit = posReceiptUnit(preview);
     final String priceLine = unit == null ? price : '$price · $unit';
-    final List<PosReceiptNote> picks = posReceiptNotes(preview);
+    final List<PosReceiptNote> picks = posReceiptNotes(preview, showQuantities: true);
     final String? note = preview.instruction;
 
     return Container(
@@ -746,14 +840,15 @@ class _PickRow extends StatelessWidget {
 // ── Footer ────────────────────────────────────────────────────────────────────
 
 class _Footer extends StatelessWidget {
-  /// Per-unit price change: add-ons plus option surcharges.
-  final double delta;
+  /// What the line moves by; null when only the server can say.
+  final double? delta;
   final VoidCallback onConfirm;
 
   const _Footer({required this.delta, required this.onConfirm});
 
   String _ctaLabel() {
-    if (delta.abs() < 0.005) return 'UPDATE ITEM';
+    final double? delta = this.delta;
+    if (delta == null || delta.abs() < 0.005) return 'UPDATE ITEM';
     final String formatted = PriceConverterHelper.convertPrice(delta.abs());
     final String sign = delta > 0 ? '+' : '-';
     return 'UPDATE ITEM  •  $sign $formatted';

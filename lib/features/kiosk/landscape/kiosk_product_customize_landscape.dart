@@ -1045,8 +1045,11 @@ class _LandscapeStepBody extends StatelessWidget {
         title: _groupHeading(group.headingText, group.name,
             kioskTranslate(context, 'add_ons', 'Add-ons')),
         required: required,
-        helper: _helper(context,
-            single: group.isSingle, required: required, max: group.max),
+        helper: withFreeCount(
+            context,
+            _helper(context,
+                single: group.isSingle, required: required, max: group.max),
+            ComplimentaryHelper.announcedForAddOns(group)),
       );
     }
     final Variation v = page.variations.first.value;
@@ -1062,8 +1065,13 @@ class _LandscapeStepBody extends StatelessWidget {
           ? fallback
           : _groupHeading(v.headingText, v.name, fallback),
       required: required,
-      helper: _helper(context,
-          single: v.isMultiSelect != true, required: required, max: v.max),
+      helper: withFreeCount(
+          context,
+          _helper(context,
+              single: v.isMultiSelect != true, required: required, max: v.max),
+          page.variations.length == 1
+              ? ComplimentaryHelper.announcedForVariation(v)
+              : 0),
     );
   }
 
@@ -1134,23 +1142,29 @@ class _LandscapeStepBody extends StatelessWidget {
           final int qty = index < pp.addOnQtyList.length
               ? (pp.addOnQtyList[index] ?? 1)
               : 1;
-          return _SheetOptionTile(
-            u: _u,
-            imageGrid: photos,
-            image: imageOf(addon),
-            label: addon.name ?? '',
-            price: _sheetPrice(context, addon.effectivePrice),
-            allergens: _allergens(context, addon.allergens),
-            selected: selected,
-            quantity: selected && group.showsStepper(addon) ? qty : null,
-            onIncrement: () => pp.setAddOnQuantity(true, index),
-            onDecrement: () => qty > 1
-                ? pp.setAddOnQuantity(false, index)
-                : toggle(addon, index, false),
-            onTap: () {
-              // Included with the product: nothing to switch.
-              if (!addon.isDefault) toggle(addon, index, !selected);
-            },
+          return AddOnCapFade(
+            blocked: pp.isAddOnBlocked(product, group, addon),
+            child: _SheetOptionTile(
+              u: _u,
+              imageGrid: photos,
+              image: imageOf(addon),
+              label: addon.name ?? '',
+              price: selected && isAddOnFree(pp, product, addon, qty)
+                  ? complimentaryFreeLabel(context)
+                  : _sheetPrice(context, addon.effectivePrice),
+              allergens: _allergens(context, addon.allergens),
+              selected: selected,
+              quantity: selected && group.showsStepper(addon) ? qty : null,
+              canIncrement: pp.canAddMoreOfAddOn(index),
+              onIncrement: () => pp.setAddOnQuantity(true, index),
+              onDecrement: () => qty > 1
+                  ? pp.setAddOnQuantity(false, index)
+                  : toggle(addon, index, false),
+              onTap: () {
+                // Included with the product: nothing to switch.
+                if (!addon.isDefault) toggle(addon, index, !selected);
+              },
+            ),
           );
         }(),
     ];
@@ -1179,13 +1193,17 @@ class _LandscapeStepBody extends StatelessWidget {
             final double price = value.optionPrice ?? 0;
             final bool selected =
                 productProvider.selectedVariations[entry.key][i] ?? false;
+            final String priceLabel =
+                isOptionFree(productProvider, entry.key, v, i)
+                    ? complimentaryFreeLabel(context)
+                    : _sheetPrice(context, price);
             void onTap() => _pickVariation(context, entry.key, v, i);
 
             if (vessel && showImages) {
               return _LandscapeVesselCard(
                 s: s,
                 label: label,
-                price: price > 0 ? _sheetPrice(context, price) : null,
+                price: price > 0 ? priceLabel : null,
                 assetImage: kioskLocalVesselAsset(label),
                 image: imageOf(value),
                 selected: selected,
@@ -1197,7 +1215,7 @@ class _LandscapeStepBody extends StatelessWidget {
               imageGrid: photos,
               image: imageOf(value),
               label: label,
-              price: _sheetPrice(context, price),
+              price: priceLabel,
               allergens: _allergens(context, value.allergens),
               selected: selected,
               onTap: onTap,

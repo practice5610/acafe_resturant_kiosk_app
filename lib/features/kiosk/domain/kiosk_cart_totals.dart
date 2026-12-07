@@ -1,4 +1,5 @@
 import 'package:acafe_customer/common/models/cart_model.dart';
+import 'package:acafe_customer/helper/complimentary_helper.dart';
 
 /// Line total for a cart item = (discounted unit price + per-unit add-ons) × qty.
 ///
@@ -73,8 +74,12 @@ double _kioskLineAddOnsTotal(CartModel cart) {
 
 double _kioskAddOnsOn(CartModel cart) {
   double total = 0;
+  final Map<int, int> free = cart.isSold
+      ? const {}
+      : ComplimentaryHelper.freeAddOnUnits(
+          cart.product, cart.addOnIds ?? const []);
   for (final addOn in cart.addOnIds ?? []) {
-    final qty = addOn.quantity ?? 1;
+    final int qty = (addOn.quantity ?? 1) - (free[addOn.id] ?? 0);
     final match = (cart.product?.addOns ?? []).where((a) => a.id == addOn.id);
     // effectivePrice, not price: a DEFAULT add-on is included with the product
     // and adds nothing, which is also what the server writes to the order. A

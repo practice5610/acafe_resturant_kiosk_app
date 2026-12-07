@@ -182,7 +182,11 @@ class _LandscapeChoicesPopup extends StatelessWidget {
                   : _OptionImageSlot(
                       image: _choiceImageUrl(image), fit: BoxFit.contain),
           name: name,
-          price: price > 0 ? _sheetPrice(context, price) : null,
+          price: isOptionFree(picks, entry.key, entry.value, i)
+              ? complimentaryFreeLabel(context)
+              : price > 0
+                  ? _sheetPrice(context, price)
+                  : null,
           trailing: _action(kioskTranslate(context, 'change', 'Change'), index),
         ));
       }
@@ -247,7 +251,11 @@ class _LandscapeChoicesPopup extends StatelessWidget {
                       ),
                     ),
                   ),
-                  _step('+', true, () => picks.setAddOnQuantity(true, i)),
+                  AddOnPlusFade(
+                    canIncrement: picks.canAddMoreOfAddOn(i),
+                    child: _step(
+                        '+', true, () => picks.setAddOnQuantity(true, i)),
+                  ),
                 ],
               );
             }
@@ -258,7 +266,9 @@ class _LandscapeChoicesPopup extends StatelessWidget {
                       fit: BoxFit.contain)
                   : null,
               name: (addon.name ?? '').trim(),
-              price: _sheetPrice(context, addon.effectivePrice),
+              price: isAddOnFree(picks, product, addon, quantity)
+                  ? complimentaryFreeLabel(context)
+                  : _sheetPrice(context, addon.effectivePrice),
               trailing: trailing,
             );
           }(),

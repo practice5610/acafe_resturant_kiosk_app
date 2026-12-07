@@ -195,7 +195,11 @@ class _ChoicesPopup extends StatelessWidget {
                         image: _choiceImageUrl(image), fit: BoxFit.contain),
               ),
         name: name,
-        price: price > 0 ? _sheetPrice(context, price) : null,
+        price: isOptionFree(picks, entry.key, entry.value, i)
+            ? complimentaryFreeLabel(context)
+            : price > 0
+                ? _sheetPrice(context, price)
+                : null,
         trailing: action('change', 'Change'),
       ));
     }
@@ -228,6 +232,7 @@ class _ChoicesPopup extends StatelessWidget {
             builder: (context) {
               final AddOns addon = product.addOns![index];
               final int quantity = picks.addOnQtyList[index] ?? 1;
+              final int free = addOnFreeUnits(picks, product, addon);
               void remove() =>
                   kioskRemoveAddOn(context, product, picks, addon, index);
 
@@ -251,6 +256,7 @@ class _ChoicesPopup extends StatelessWidget {
                   quantity: quantity,
                   onDecrement: () => picks.setAddOnQuantity(false, index),
                   onIncrement: () => picks.setAddOnQuantity(true, index),
+                  canIncrement: picks.canAddMoreOfAddOn(index),
                 );
               } else {
                 trailing = _ChoicesSingleCounter(
@@ -258,6 +264,7 @@ class _ChoicesPopup extends StatelessWidget {
                   quantity: quantity,
                   onRemove: remove,
                   onIncrement: () => picks.setAddOnQuantity(true, index),
+                  canIncrement: picks.canAddMoreOfAddOn(index),
                 );
               }
 
@@ -274,8 +281,11 @@ class _ChoicesPopup extends StatelessWidget {
                       )
                     : null,
                 name: (addon.name ?? '').trim(),
-                // The line total: unit price x quantity.
-                price: _sheetPrice(context, addon.effectivePrice * quantity),
+                // The line total: unit price x the portions that are charged.
+                price: free > 0 && free >= quantity
+                    ? complimentaryFreeLabel(context)
+                    : _sheetPrice(
+                        context, addon.effectivePrice * (quantity - free)),
                 trailing: trailing,
               );
             },
@@ -644,11 +654,13 @@ class _ChoicesSingleCounter extends StatelessWidget {
   final int quantity;
   final VoidCallback onRemove;
   final VoidCallback onIncrement;
+  final bool canIncrement;
   const _ChoicesSingleCounter({
     required this.u,
     required this.quantity,
     required this.onRemove,
     required this.onIncrement,
+    this.canIncrement = true,
   });
 
   @override
@@ -667,15 +679,18 @@ class _ChoicesSingleCounter extends StatelessWidget {
             Positioned(
               left: KioskChoicesSpec.singlePlusLeft * u,
               top: KioskChoicesSpec.buttonTop * u,
-              child: _ChoicesStepButton(
-                key: const ValueKey('choices-plus'),
-                u: u,
-                width: KioskChoicesSpec.singleButtonWidth,
-                radius: KioskChoicesSpec.singleButtonRadius,
-                glyph: '+',
-                glyphSize: KioskChoicesSpec.singleGlyph,
-                filled: true,
-                onTap: onIncrement,
+              child: AddOnPlusFade(
+                canIncrement: canIncrement,
+                child: _ChoicesStepButton(
+                  key: const ValueKey('choices-plus'),
+                  u: u,
+                  width: KioskChoicesSpec.singleButtonWidth,
+                  radius: KioskChoicesSpec.singleButtonRadius,
+                  glyph: '+',
+                  glyphSize: KioskChoicesSpec.singleGlyph,
+                  filled: true,
+                  onTap: onIncrement,
+                ),
               ),
             ),
           ],
@@ -689,11 +704,13 @@ class _ChoicesStepper extends StatelessWidget {
   final int quantity;
   final VoidCallback onDecrement;
   final VoidCallback onIncrement;
+  final bool canIncrement;
   const _ChoicesStepper({
     required this.u,
     required this.quantity,
     required this.onDecrement,
     required this.onIncrement,
+    this.canIncrement = true,
   });
 
   @override
@@ -727,7 +744,10 @@ class _ChoicesStepper extends StatelessWidget {
           Positioned(
             right: 0,
             top: KioskChoicesSpec.buttonTop * u,
-            child: button('choices-plus', '+', true, onIncrement),
+            child: AddOnPlusFade(
+              canIncrement: canIncrement,
+              child: button('choices-plus', '+', true, onIncrement),
+            ),
           ),
         ],
       ),

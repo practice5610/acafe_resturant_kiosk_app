@@ -1,5 +1,7 @@
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_remove_item_dialog.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_discard_guard.dart';
+import 'package:acafe_customer/common/widgets/add_on_cap_fade.dart';
+import 'package:acafe_customer/common/widgets/add_on_plus_fade.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -10,6 +12,7 @@ import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:acafe_customer/common/providers/product_provider.dart';
 import 'package:acafe_customer/common/responsive/kiosk_responsive.dart';
 import 'package:acafe_customer/features/coupon/providers/coupon_provider.dart';
+import 'package:acafe_customer/features/kiosk/domain/complimentary_labels.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_addon_removal.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_allergen.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_order_composition.dart';
@@ -25,6 +28,7 @@ import 'package:acafe_customer/features/kiosk/screens/kiosk_checkout_widgets.dar
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_allergen_notice.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_ui.dart';
+import 'package:acafe_customer/helper/complimentary_helper.dart';
 import 'package:acafe_customer/common/widgets/custom_image_widget.dart';
 import 'package:acafe_customer/features/cart/providers/cart_provider.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_product_image_helper.dart';
@@ -335,6 +339,10 @@ double _addOnCardHeight(
 
 String _addonPriceLabel(double price) => kioskAddonPriceLabel(price);
 
+/// A card's surcharge, or "Free" once the group's allowance covers the pick.
+String _cardPriceLabel(BuildContext context, double price, bool free) =>
+    free ? complimentaryFreeLabel(context) : _addonPriceLabel(price);
+
 String? _localVesselAsset(String label) => kioskLocalVesselAsset(label);
 
 String _addonImageUrl(BuildContext context, AddOns addon) {
@@ -357,8 +365,11 @@ String _groupHeading(String? headingText, String? name, String fallback) {
 bool _addOnGroupRequired(AddOnGroup group) => group.isRequired || group.min > 0;
 
 String _addonGroupTitle(BuildContext context, AddOnGroup group) =>
-    _groupHeading(group.headingText, group.name,
-        getTranslated('add_add_ons', context) ?? 'Add add-ons');
+    withFreeCount(
+        context,
+        _groupHeading(group.headingText, group.name,
+            getTranslated('add_add_ons', context) ?? 'Add add-ons'),
+        ComplimentaryHelper.announcedForAddOns(group));
 
 /// Entry point: tap a product in the kiosk menu -> open the customization screen.
 ///
@@ -728,11 +739,8 @@ CartModel buildKioskCartModel(BuildContext context, Product product,
 
   double variationPrice = 0;
   for (int index = 0; index < variationList.length; index++) {
-    for (int i = 0; i < variationList[index].variationValues!.length; i++) {
-      if (productProvider.selectedVariations[index][i] ?? false) {
-        variationPrice += variationList[index].variationValues![i].optionPrice!;
-      }
-    }
+    variationPrice += ComplimentaryHelper.variationPrice(
+        variationList[index], productProvider.selectedVariations[index]);
   }
 
   final double? discount = product.discount;
@@ -1704,11 +1712,13 @@ class _CardQtyStepper extends StatelessWidget {
   final double k;
   final VoidCallback? onIncrement;
   final VoidCallback? onDecrement;
+  final bool canIncrement;
   const _CardQtyStepper({
     required this.quantity,
     required this.k,
     required this.onIncrement,
     required this.onDecrement,
+    this.canIncrement = true,
   });
 
   @override
@@ -1748,15 +1758,18 @@ class _CardQtyStepper extends StatelessWidget {
           ),
         ),
         SizedBox(width: gap),
-        _StepperButton(
-          width: button,
-          height: button,
-          radius: radius,
-          borderWidth: border,
-          glyphSize: glyph,
-          label: '+',
-          filled: true,
-          onTap: onIncrement,
+        AddOnPlusFade(
+          canIncrement: canIncrement,
+          child: _StepperButton(
+            width: button,
+            height: button,
+            radius: radius,
+            borderWidth: border,
+            glyphSize: glyph,
+            label: '+',
+            filled: true,
+            onTap: onIncrement,
+          ),
         ),
       ],
     );
@@ -2329,10 +2342,13 @@ class _SizeOptionsPanel extends StatelessWidget {
       // One size group: its own heading. Several are merged into one panel,
       // which keeps the generic "Size" title.
       title: entries.length == 1
-          ? _groupHeading(
-              entries.first.value.headingText,
-              entries.first.value.name,
-              getTranslated('size', context) ?? 'Size')
+          ? withFreeCount(
+              context,
+              _groupHeading(
+                  entries.first.value.headingText,
+                  entries.first.value.name,
+                  getTranslated('size', context) ?? 'Size'),
+              ComplimentaryHelper.announcedForVariation(entries.first.value))
           : (getTranslated('size', context) ?? 'Size'),
       required: entries.any((e) => e.value.isRequired == true),
       // Size is a variation, so it follows the same rule as the dietary row:
@@ -2352,6 +2368,8 @@ class _SizeOptionsPanel extends StatelessWidget {
               rectangular: rect,
               name: (option.value.level ?? option.variation.name ?? '').trim(),
               priceDelta: option.value.optionPrice ?? 0,
+              free: isOptionFree(productProvider, option.index,
+                  option.variation, option.valueIndex),
               image: option.image,
               showImage: showImage,
               showPrice: showPrice,
@@ -2399,8 +2417,11 @@ class _VariationSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final splash = Provider.of<SplashProvider>(context, listen: false);
     final values = variation.variationValues ?? [];
-    final title = _groupHeading(variation.headingText, variation.name,
-        getTranslated('choose_an_option', context) ?? 'Choose an option');
+    final title = withFreeCount(
+        context,
+        _groupHeading(variation.headingText, variation.name,
+            getTranslated('choose_an_option', context) ?? 'Choose an option'),
+        ComplimentaryHelper.announcedForVariation(variation));
 
     final List<String> images = [
       for (final value in values)
@@ -2438,6 +2459,7 @@ class _VariationSection extends StatelessWidget {
             rectangular: rect,
             name: values[i].level?.trim() ?? '',
             priceDelta: values[i].optionPrice ?? 0,
+            free: isOptionFree(productProvider, variationIndex, variation, i),
             image: images[i],
             showImage: showImage,
             showPrice: showPrice,
@@ -2471,6 +2493,9 @@ class _DietaryCard extends StatelessWidget {
   final double height;
   final String name;
   final double priceDelta;
+
+  /// Covered by the group's free allowance: "Free" replaces the price.
+  final bool free;
   final String image;
 
   /// Whether this ROW reserves an image slot / a price line. Decided per group,
@@ -2489,6 +2514,7 @@ class _DietaryCard extends StatelessWidget {
     this.rectangular = false,
     required this.name,
     required this.priceDelta,
+    this.free = false,
     required this.image,
     required this.showImage,
     required this.showPrice,
@@ -2526,7 +2552,7 @@ class _DietaryCard extends StatelessWidget {
       ),
     );
     final Widget price = Text(
-      priceDelta > 0 ? _addonPriceLabel(priceDelta) : '',
+      priceDelta > 0 ? _cardPriceLabel(context, priceDelta, free) : '',
       textAlign: TextAlign.center,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -2635,7 +2661,8 @@ class _DietaryCard extends StatelessWidget {
                                               0.5 *
                                               k),
                                       Text(
-                                        _addonPriceLabel(priceDelta),
+                                        _cardPriceLabel(
+                                            context, priceDelta, free),
                                         textAlign: TextAlign.left,
                                         style: loewBold.copyWith(
                                           fontFamilyFallback: const [
@@ -3020,29 +3047,50 @@ class _GroupedAddOnCards extends StatelessWidget {
                     ? (productProvider.addOnQtyList[index] ?? 1)
                     : 1;
                 final bool isDefault = addon.isDefault;
-                return _AddOnCard(
-                  width: cardWidth,
-                  height: cardHeight,
-                  rectangular: rect,
-                  name: addon.name ?? '',
-                  priceDelta: addon.effectivePrice,
-                  image: _choiceImageUrl(_addonImageUrl(context, addon)),
-                  showImage: showImage,
-                  showPrice: showPrice,
-                  selected: selected,
-                  isDefault: isDefault,
-                  quantity: quantity,
-                  // A locked add-on has no quantity to steer, so it never grows
-                  // a stepper — one is what comes with the product.
-                  showQuantity: selected && group.showsStepper(addon),
-                  reserveQuantity: reserveQuantity,
-                  onIncrement: () =>
-                      productProvider.setAddOnQuantity(true, index),
-                  onDecrement: () {
-                    if (quantity > 1) {
-                      productProvider.setAddOnQuantity(false, index);
-                    } else {
-                      _trackAddOn(context, false, addon);
+                return AddOnCapFade(
+                  blocked: productProvider.isAddOnBlocked(product, group, addon),
+                  child: _AddOnCard(
+                    width: cardWidth,
+                    height: cardHeight,
+                    rectangular: rect,
+                    name: addon.name ?? '',
+                    priceDelta: addon.effectivePrice,
+                    free: selected &&
+                        isAddOnFree(productProvider, product, addon, quantity),
+                    image: _choiceImageUrl(_addonImageUrl(context, addon)),
+                    showImage: showImage,
+                    showPrice: showPrice,
+                    selected: selected,
+                    isDefault: isDefault,
+                    quantity: quantity,
+                    // A locked add-on has no quantity to steer, so it never grows
+                    // a stepper — one is what comes with the product.
+                    showQuantity: selected && group.showsStepper(addon),
+                    reserveQuantity: reserveQuantity,
+                    canIncrement: productProvider.canAddMoreOfAddOn(index),
+                    onIncrement: () =>
+                        productProvider.setAddOnQuantity(true, index),
+                    onDecrement: () {
+                      if (quantity > 1) {
+                        productProvider.setAddOnQuantity(false, index);
+                      } else {
+                        _trackAddOn(context, false, addon);
+                        productProvider.toggleAddOnInGroup(
+                          index: index,
+                          isSingle: group.isSingle,
+                          groupIndexes: groupIndexes,
+                          isRequired: group.isRequired,
+                          maxSelect: group.max,
+                          defaultIndexes: defaultIndexes,
+                        );
+                      }
+                    },
+                    onTap: () {
+                      // Included with the product: the tap is swallowed here, so
+                      // it never reaches analytics either — a locked card is not
+                      // a selection the customer made.
+                      if (isDefault) return;
+                      _trackAddOn(context, !selected, addon);
                       productProvider.toggleAddOnInGroup(
                         index: index,
                         isSingle: group.isSingle,
@@ -3051,23 +3099,8 @@ class _GroupedAddOnCards extends StatelessWidget {
                         maxSelect: group.max,
                         defaultIndexes: defaultIndexes,
                       );
-                    }
-                  },
-                  onTap: () {
-                    // Included with the product: the tap is swallowed here, so
-                    // it never reaches analytics either — a locked card is not
-                    // a selection the customer made.
-                    if (isDefault) return;
-                    _trackAddOn(context, !selected, addon);
-                    productProvider.toggleAddOnInGroup(
-                      index: index,
-                      isSingle: group.isSingle,
-                      groupIndexes: groupIndexes,
-                      isRequired: group.isRequired,
-                      maxSelect: group.max,
-                      defaultIndexes: defaultIndexes,
-                    );
-                  },
+                    },
+                  ),
                 );
               }),
         ],
@@ -3087,6 +3120,9 @@ class _AddOnCard extends StatelessWidget {
   final double height;
   final String name;
   final double priceDelta;
+
+  /// Covered by the group's free allowance: "Free" replaces the price.
+  final bool free;
   final String image;
 
   /// Whether this GROUP reserves an image slot / a price line — see
@@ -3114,12 +3150,16 @@ class _AddOnCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onIncrement;
   final VoidCallback? onDecrement;
+
+  /// False once the add-on holds its Max qty: the + is shown faded.
+  final bool canIncrement;
   const _AddOnCard({
     required this.width,
     required this.height,
     this.rectangular = false,
     required this.name,
     required this.priceDelta,
+    this.free = false,
     required this.image,
     required this.showImage,
     required this.showPrice,
@@ -3131,6 +3171,7 @@ class _AddOnCard extends StatelessWidget {
     required this.onTap,
     this.onIncrement,
     this.onDecrement,
+    this.canIncrement = true,
   });
 
   @override
@@ -3156,7 +3197,9 @@ class _AddOnCard extends StatelessWidget {
     // top-right badge position a chosen card's price takes.
     final String priceLabel = isDefault
         ? kioskTranslate(context, 'included', 'Included')
-        : _addonPriceLabel(priceDelta);
+        : free
+            ? complimentaryFreeLabel(context)
+            : _addonPriceLabel(priceDelta);
     // Figma: a chosen card with no stepper moves its price to the top-right
     // (`card-whipped-cream/Selected`); one WITH a stepper keeps the price
     // inline above it (`card-vanilla-syrup/Selected`).
@@ -3238,6 +3281,7 @@ class _AddOnCard extends StatelessWidget {
                   k: k,
                   onIncrement: onIncrement,
                   onDecrement: onDecrement,
+                  canIncrement: canIncrement,
                 )
               : null,
         ),
@@ -3353,6 +3397,7 @@ class _AddOnCard extends StatelessWidget {
                                 k: k * 0.6,
                                 onIncrement: onIncrement,
                                 onDecrement: onDecrement,
+                                canIncrement: canIncrement,
                               ),
                             ),
                           )
@@ -3367,6 +3412,7 @@ class _AddOnCard extends StatelessWidget {
                               k: k,
                               onIncrement: onIncrement,
                               onDecrement: onDecrement,
+                              canIncrement: canIncrement,
                             ),
                           ),
                       ],
@@ -3447,8 +3493,11 @@ class _CupCanSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final splash = Provider.of<SplashProvider>(context, listen: false);
     final values = variation.variationValues ?? [];
-    final title = _groupHeading(variation.headingText, variation.name,
-        getTranslated('can_or_cup', context) ?? 'Can or cup?');
+    final title = withFreeCount(
+        context,
+        _groupHeading(variation.headingText, variation.name,
+            getTranslated('can_or_cup', context) ?? 'Can or cup?'),
+        ComplimentaryHelper.announcedForVariation(variation));
 
     // Cup and can are normally both free, so the price line is dropped entirely
     // rather than left as an empty row eating vertical space. It comes back the
@@ -3495,6 +3544,8 @@ class _CupCanSection extends StatelessWidget {
                   redesigned: redesigned,
                   name: values[i].level?.trim() ?? '',
                   priceDelta: values[i].optionPrice ?? 0,
+                  free: isOptionFree(
+                      productProvider, variationIndex, variation, i),
                   showPrice: anyPriced,
                   assetImage: _localVesselAsset(values[i].level?.trim() ?? ''),
                   image: KioskProductImageHelper.optionCardImageUrl(
@@ -3547,6 +3598,9 @@ class _CupCanCard extends StatelessWidget {
   final String name;
   final double priceDelta;
 
+  /// Covered by the group's free allowance: "Free" replaces the price.
+  final bool free;
+
   /// Draw the price line at all. Off when no option in the group is priced, so
   /// two free vessels do not each carry an empty row.
   final bool showPrice;
@@ -3574,6 +3628,7 @@ class _CupCanCard extends StatelessWidget {
     required this.height,
     required this.name,
     required this.priceDelta,
+    this.free = false,
     required this.showPrice,
     required this.assetImage,
     required this.image,
@@ -3707,7 +3762,7 @@ class _CupCanCard extends StatelessWidget {
                       SizedBox(
                           height: KioskCustomizeSpec.vesselImageGap * 0.5 * kW),
                       Text(
-                        priceDelta > 0 ? _addonPriceLabel(priceDelta) : '',
+                        priceDelta > 0 ? _cardPriceLabel(context, priceDelta, free) : '',
                         style: swiss721Light.copyWith(
                           fontSize: math.max(
                             KioskCustomizeSpec.vesselLabelMinSize * 0.75,

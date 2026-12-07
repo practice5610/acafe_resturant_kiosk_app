@@ -26,6 +26,7 @@ class PlaceOrderBody {
   String? _customerEmail;
   String? _customerName;
   bool _splitPayment = false;
+  bool _supportsComplimentary = false;
 
   PlaceOrderBody copyWith({String? paymentMethod, String? transactionReference}) {
     _paymentMethod = paymentMethod;
@@ -59,7 +60,9 @@ class PlaceOrderBody {
         String? customerEmail,
         String? customerName,
         bool splitPayment = false,
+        bool supportsComplimentary = false,
       }) {
+    _supportsComplimentary = supportsComplimentary;
     _cart = cart;
     _couponDiscountAmount = couponDiscountAmount;
     _couponDiscountTitle = couponDiscountTitle;
@@ -189,6 +192,11 @@ class PlaceOrderBody {
     }
     if (_deviceId != null) {
       data['device_id'] = _deviceId;
+    }
+    // This app prices free options itself, so the server may too. Without it
+    // the server charges every option at its normal price.
+    if (_supportsComplimentary) {
+      data['supports_complimentary'] = true;
     }
     // POS split: placed with its first payment, so the backend starts it
     // part-paid and admin lists it only once the last payment is in. Sent

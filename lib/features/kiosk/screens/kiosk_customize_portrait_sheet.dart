@@ -313,8 +313,13 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
         title: _groupHeading(group.headingText, group.name,
             kioskTranslate(context, 'add_ons', 'Add-ons')),
         required: group.isRequired,
-        helper: _sheetHelper(context,
-            single: group.isSingle, required: group.isRequired, max: group.max),
+        helper: withFreeCount(
+            context,
+            _sheetHelper(context,
+                single: group.isSingle,
+                required: group.isRequired,
+                max: group.max),
+            ComplimentaryHelper.announcedForAddOns(group)),
       );
     }
     final Variation v = page.variations.first.value;
@@ -331,8 +336,13 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
           ? fallback
           : _groupHeading(v.headingText, v.name, fallback),
       required: required,
-      helper: _sheetHelper(context,
-          single: v.isMultiSelect != true, required: required, max: v.max),
+      helper: withFreeCount(
+          context,
+          _sheetHelper(context,
+              single: v.isMultiSelect != true, required: required, max: v.max),
+          page.variations.length == 1
+              ? ComplimentaryHelper.announcedForVariation(v)
+              : 0),
     );
   }
 
@@ -396,29 +406,35 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
                   ? (pp.addOnQtyList[index] ?? 1)
                   : 1;
               final bool counter = selected && group.showsStepper(addon);
-              return _SheetOptionTile(
-                u: u,
-                imageGrid: imageGrid,
-                image: imageOf(addon),
-                label: addon.name ?? '',
-                price: _sheetPrice(context, addon.effectivePrice),
-                allergens: _optionAllergens(context, addon.allergens),
-                selected: selected,
-                quantity: counter ? qty : null,
-                onIncrement: () => pp.setAddOnQuantity(true, index),
-                onDecrement: () {
-                  if (qty > 1) {
-                    pp.setAddOnQuantity(false, index);
-                  } else {
-                    _trackSheetAddOn(context, false, addon);
+              return AddOnCapFade(
+                blocked: pp.isAddOnBlocked(product, group, addon),
+                child: _SheetOptionTile(
+                  u: u,
+                  imageGrid: imageGrid,
+                  image: imageOf(addon),
+                  label: addon.name ?? '',
+                  price: selected && isAddOnFree(pp, product, addon, qty)
+                      ? complimentaryFreeLabel(context)
+                      : _sheetPrice(context, addon.effectivePrice),
+                  allergens: _optionAllergens(context, addon.allergens),
+                  selected: selected,
+                  quantity: counter ? qty : null,
+                  canIncrement: pp.canAddMoreOfAddOn(index),
+                  onIncrement: () => pp.setAddOnQuantity(true, index),
+                  onDecrement: () {
+                    if (qty > 1) {
+                      pp.setAddOnQuantity(false, index);
+                    } else {
+                      _trackSheetAddOn(context, false, addon);
+                      toggle(index);
+                    }
+                  },
+                  onTap: () {
+                    if (addon.isDefault) return;
+                    _trackSheetAddOn(context, !selected, addon);
                     toggle(index);
-                  }
-                },
-                onTap: () {
-                  if (addon.isDefault) return;
-                  _trackSheetAddOn(context, !selected, addon);
-                  toggle(index);
-                },
+                  },
+                ),
               );
             }),
       ];
@@ -474,7 +490,9 @@ extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
               imageGrid: imageGrid,
               image: showImages ? variationImage(value) : '',
               label: label,
-              price: _sheetPrice(context, value.optionPrice ?? 0),
+              price: isOptionFree(pp, entry.key, v, i)
+                  ? complimentaryFreeLabel(context)
+                  : _sheetPrice(context, value.optionPrice ?? 0),
               allergens: _optionAllergens(context, value.allergens),
               selected: selected,
               onTap: onTap,
@@ -1044,6 +1062,9 @@ class _SheetOptionTile extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onIncrement;
   final VoidCallback? onDecrement;
+
+  /// False once the add-on holds its Max qty: the + is shown faded.
+  final bool canIncrement;
   const _SheetOptionTile({
     required this.u,
     required this.imageGrid,
@@ -1056,6 +1077,7 @@ class _SheetOptionTile extends StatelessWidget {
     this.allergens = const {},
     this.onIncrement,
     this.onDecrement,
+    this.canIncrement = true,
   });
 
   @override
@@ -1096,27 +1118,31 @@ class _SheetOptionTile extends StatelessWidget {
             : KioskSheetSpacing.tileCounterZone) *
         u;
 
-    Widget zone(String asset, VoidCallback? onTap, {required bool left}) =>
+    Widget zone(String asset, VoidCallback? onTap,
+            {required bool left, bool faded = false}) =>
         Positioned(
           left: left ? 0 : null,
           right: left ? null : 0,
           top: 0,
           bottom: 0,
           width: zoneW,
-          child: KioskTap(
-            onTap: onTap,
-            child: Align(
-              alignment: imageGrid
-                  ? (left ? Alignment.centerLeft : Alignment.centerRight)
-                  : Alignment.center,
-              child: Padding(
-                padding: imageGrid
-                    ? EdgeInsets.symmetric(
-                        horizontal: KioskSheetSpacing.imageSignInset * u)
-                    : EdgeInsets.zero,
-                child: SvgPicture.asset(asset,
-                    width: KioskSheetSpacing.tileSign * u,
-                    height: KioskSheetSpacing.tileSign * u),
+          child: AddOnPlusFade(
+            canIncrement: !faded,
+            child: KioskTap(
+              onTap: onTap,
+              child: Align(
+                alignment: imageGrid
+                    ? (left ? Alignment.centerLeft : Alignment.centerRight)
+                    : Alignment.center,
+                child: Padding(
+                  padding: imageGrid
+                      ? EdgeInsets.symmetric(
+                          horizontal: KioskSheetSpacing.imageSignInset * u)
+                      : EdgeInsets.zero,
+                  child: SvgPicture.asset(asset,
+                      width: KioskSheetSpacing.tileSign * u,
+                      height: KioskSheetSpacing.tileSign * u),
+                ),
               ),
             ),
           ),
@@ -1277,7 +1303,8 @@ class _SheetOptionTile extends StatelessWidget {
           ),
           if (counter) ...[
             zone(Images.kioskSheetMinus, onDecrement, left: true),
-            zone(Images.kioskSheetPlus, onIncrement, left: false),
+            zone(Images.kioskSheetPlus, onIncrement,
+                left: false, faded: !canIncrement),
           ],
           Positioned(
             top: KioskSheetSpacing.tileQtyBadgeTop * u,
