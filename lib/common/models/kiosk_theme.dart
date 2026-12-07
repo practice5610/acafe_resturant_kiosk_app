@@ -193,6 +193,12 @@ class KioskCustomizeTheme {
 
   static const KioskCustomizeTheme none = KioskCustomizeTheme();
 
+  // The landscape-only elements follow what portrait shows too until they get
+  // a value of their own, so a theme made in portrait is readable in landscape.
+  Color? get panelFill => panelBg ?? screenBg;
+  Color? get quantityInk => quantity.bg ?? steps.bg;
+  Color? get quantityOnInk => quantity.text ?? steps.text;
+
   // The portrait sheet's built-in size of each text, in Figma px: what a
   // stored size is measured against. Same values as KioskTextStyles.
   static const double nameSize = 84;
@@ -288,6 +294,17 @@ class KioskCartSuccessTheme {
       : none;
 
   bool get isEmpty => toJson().isEmpty;
+
+  /// The logo is not a theme element, so it follows the background by itself:
+  /// [builtIn] unless white stands out more. Whichever wins has at least 4:1.
+  Color logoColor(Color builtIn) {
+    final Color? bg = screenBg;
+    if (bg == null) return builtIn;
+    final double l = bg.computeLuminance() + 0.05;
+    return 1.05 / l > l / (builtIn.computeLuminance() + 0.05)
+        ? const Color(0xFFFFFFFF)
+        : builtIn;
+  }
 
   Map<String, dynamic> toJson() => _groups(
         {'screen': KioskSurfaceTheme(bg: screenBg)},

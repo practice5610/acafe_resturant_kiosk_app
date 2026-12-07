@@ -1611,7 +1611,7 @@ class _QuantityStepper extends StatelessWidget {
           glyphSize: glyph,
           label: '-',
           filled: false,
-          ink: theme.quantity.bg,
+          ink: theme.quantityInk,
           onTap: () => qty > 1 ? productProvider.setQuantity(false) : null,
         ),
         SizedBox(
@@ -1622,7 +1622,7 @@ class _QuantityStepper extends StatelessWidget {
             style: loewExtraBold.copyWith(
                 fontSize: glyph,
                 height: 1.0,
-                color: theme.quantity.bg ?? Colors.black),
+                color: theme.quantityInk ?? Colors.black),
           ),
         ),
         _StepperButton(
@@ -1633,8 +1633,8 @@ class _QuantityStepper extends StatelessWidget {
           glyphSize: glyph,
           label: '+',
           filled: true,
-          ink: theme.quantity.bg,
-          onInk: theme.quantity.text,
+          ink: theme.quantityInk,
+          onInk: theme.quantityOnInk,
           onTap: () => productProvider.setQuantity(true),
         ),
       ],

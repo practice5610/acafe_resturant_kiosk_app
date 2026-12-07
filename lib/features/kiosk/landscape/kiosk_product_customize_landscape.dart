@@ -582,7 +582,7 @@ class _LandscapeRightPanel extends StatelessWidget {
       width: double.infinity,
       padding: EdgeInsets.all(m.px(_LandscapeCustomizeSpec.panelPad)),
       decoration: BoxDecoration(
-        color: theme.panelBg ?? _kPanelBg,
+        color: theme.panelFill ?? _kPanelBg,
         borderRadius:
             BorderRadius.circular(m.px(_LandscapeCustomizeSpec.panelRadius)),
         border: Border.all(

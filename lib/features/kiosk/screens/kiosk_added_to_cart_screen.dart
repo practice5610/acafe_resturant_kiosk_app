@@ -243,8 +243,8 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
                           height: _kLogo.height * s,
                           fit: BoxFit.contain,
                           // Artwork ships white; the kiosk uses it on cream.
-                          colorFilter: const ColorFilter.mode(
-                            _kLogoColor,
+                          colorFilter: ColorFilter.mode(
+                            theme.logoColor(_kLogoColor),
                             BlendMode.srcIn,
                           ),
                         ),
