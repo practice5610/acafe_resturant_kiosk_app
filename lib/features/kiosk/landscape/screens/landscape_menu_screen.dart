@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:acafe_customer/common/models/cart_model.dart';
+import 'package:acafe_customer/common/models/kiosk_theme.dart';
 import 'package:acafe_customer/common/models/language_model.dart';
 import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:acafe_customer/common/responsive/kiosk_responsive.dart';
@@ -69,6 +70,11 @@ const List<String> _kFilterPillLabels = [
 const String _kLogoSvg = 'assets/svg/kiosk_portrait_logo.svg';
 const String _kSearchSvg = 'assets/svg/kiosk_portrait_search.svg';
 const String _kFilterSvg = 'assets/svg/kiosk_portrait_filter.svg';
+
+/// This kiosk's saved theme (admin > Device > Theme), the same one the portrait
+/// menu reads. Null field = the built-in look.
+KioskTheme _menuTheme(BuildContext context) =>
+    context.select<KioskAuthProvider, KioskTheme>((a) => a.portraitTheme);
 
 /// B2 landscape menu (Option B): menu on the left, a persistent order panel on
 /// the right, no cart screen. Reuses the shared category/product/cart state and
@@ -232,8 +238,10 @@ class _LandscapeMenuScreenState extends State<LandscapeMenuScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final Color page =
+        _menuTheme(context).screenBg ?? LandscapeMenuSpec.page;
     return Scaffold(
-      backgroundColor: LandscapeMenuSpec.page,
+      backgroundColor: page,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, c) {
@@ -252,7 +260,7 @@ class _LandscapeMenuScreenState extends State<LandscapeMenuScreen> {
               children: [
                 Row(
                   children: [
-                    Expanded(child: _menuArea(s)),
+                    Expanded(child: _menuArea(s, page)),
                     SizedBox(
                       width: panelWidth,
                       child: LandscapeOrderPanel(
@@ -278,7 +286,7 @@ class _LandscapeMenuScreenState extends State<LandscapeMenuScreen> {
     );
   }
 
-  Widget _menuArea(double s) {
+  Widget _menuArea(double s, Color page) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -310,7 +318,7 @@ class _LandscapeMenuScreenState extends State<LandscapeMenuScreen> {
                     bottom: LandscapeMenuSpec.railBottom * s),
                 child: LandscapeCategoryRail(s: s, onSelect: _onSelectCategory),
               ),
-              Expanded(child: _gridColumn(s)),
+              Expanded(child: _gridColumn(s, page)),
             ],
           ),
         ),
@@ -318,7 +326,7 @@ class _LandscapeMenuScreenState extends State<LandscapeMenuScreen> {
     );
   }
 
-  Widget _gridColumn(double s) {
+  Widget _gridColumn(double s, Color page) {
     // The scroll area starts right at the rail so card shadows are not cut;
     // the Figma inset to the first card is padding inside it.
     final double left = (LandscapeMenuSpec.gridLeft -
@@ -367,8 +375,8 @@ class _LandscapeMenuScreenState extends State<LandscapeMenuScreen> {
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          LandscapeMenuSpec.page.withValues(alpha: 0),
-                          LandscapeMenuSpec.page,
+                          page.withValues(alpha: 0),
+                          page,
                         ],
                       ),
                     ),
@@ -618,6 +626,7 @@ class _ProductGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool showImages = context.watch<KioskAuthProvider>().showImages;
+    final KioskTheme theme = _menuTheme(context);
     return ListenableBuilder(
       listenable: KioskAllergenPreferences.instance,
       builder: (context, _) => Consumer2<CategoryProvider, SearchProvider>(
@@ -666,13 +675,14 @@ class _ProductGrid extends StatelessWidget {
               ),
             );
           }
-          return _grid(context, products, showImages);
+          return _grid(context, products, showImages, theme);
         },
       ),
     );
   }
 
-  Widget _grid(BuildContext context, List<Product> products, bool showImages) {
+  Widget _grid(BuildContext context, List<Product> products, bool showImages,
+      KioskTheme theme) {
     return LayoutBuilder(
       builder: (context, c) {
         final double right = LandscapeMenuSpec.gridRight * s;
@@ -715,7 +725,8 @@ class _ProductGrid extends StatelessWidget {
                         LandscapeProductCard(
                             tileWidth: tileWidth,
                             product: p,
-                            showImages: showImages),
+                            showImages: showImages,
+                            theme: theme),
                     ],
                   ),
                 );
@@ -740,7 +751,7 @@ class _ProductGrid extends StatelessWidget {
             // that gap clear and dissolves the cards into the page instead;
             // invisible at rest, mirrors the bottom fade.
             return LandscapeScrollTopFade(
-              color: LandscapeMenuSpec.page,
+              color: theme.screenBg ?? LandscapeMenuSpec.page,
               solidHeight: LandscapeMenuSpec.pillsToGrid * s,
               fadeHeight: LandscapeMenuSpec.topFadeHeight * s,
               child: CustomScrollView(

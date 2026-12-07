@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 /// Per-kiosk Theme overrides, as saved by admin on the device's Theme editor
-/// (`devices.theme`): the PORTRAIT menu screen, plus the customize and
-/// added-to-cart screens, where one set of values drives both orientations.
+/// (`devices.theme`): the menu, customize and added-to-cart screens. One set of
+/// values drives portrait and landscape alike.
 ///
 /// Sparse by design: every field is null unless the admin overrode it, and a
 /// null field means "keep the kiosk's built-in look". The defaults live at the
@@ -19,6 +19,13 @@ class KioskTheme {
   final KioskTextTheme? name;
   final KioskTextTheme? description;
   final KioskTextTheme? price;
+
+  // The portrait menu card's built-in text sizes (50 / 36 / 52 px on the 912-px
+  // card) in the units a menu size is stored in, 300ths of the card width. The
+  // landscape card scales its own texts by the ratio to these.
+  static const double menuNameSize = 50 * 300 / 912;
+  static const double menuDescriptionSize = 36 * 300 / 912;
+  static const double menuPriceSize = 52 * 300 / 912;
 
   /// Add-ons, variation and cup/can steps.
   final KioskCustomizeTheme customize;
@@ -223,6 +230,12 @@ class KioskCustomizeTheme {
 
   bool get isEmpty => toJson().isEmpty;
 
+  /// A saved size or font changes how much room the texts need.
+  bool get resizesText => [
+        name, description, price, title, badge, helper, //
+        optionName, optionPrice, primary, secondary
+      ].any((t) => t?.size != null || t?.font != null);
+
   /// Fill of an option card. A selected card without its own colour keeps the
   /// normal card's.
   Color? cardBg({required bool selected}) =>
@@ -307,6 +320,14 @@ extension KioskTextThemeOver on KioskTextTheme? {
         scale: (base.fontSize ?? reference) * kKioskThemeUnit / reference,
         color: t.color);
   }
+
+  /// As [over], for a menu card text: [reference] is one of
+  /// [KioskTheme.menuNameSize] and its siblings.
+  TextStyle overMenu(TextStyle base, double reference) =>
+      this?.apply(base,
+          scale: (base.fontSize ?? reference) / reference,
+          color: this!.color) ??
+      base;
 
   Widget block(Widget text) =>
       this?.bg == null ? text : ColoredBox(color: this!.bg!, child: text);

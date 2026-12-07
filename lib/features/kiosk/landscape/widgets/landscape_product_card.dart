@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
+import 'package:acafe_customer/common/models/kiosk_theme.dart';
 import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_allergen.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_menu_filter.dart';
@@ -55,11 +56,15 @@ class LandscapeProductCard extends StatelessWidget {
   final Product product;
   final bool showImages;
 
+  /// Per-kiosk theme (admin > Device > Theme). Null field = the built-in look.
+  final KioskTheme theme;
+
   const LandscapeProductCard({
     super.key,
     required this.tileWidth,
     required this.product,
     this.showImages = true,
+    this.theme = KioskTheme.none,
   });
 
   /// Short description, hidden when empty or a repeat of the name (portrait
@@ -114,29 +119,33 @@ class LandscapeProductCard extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
+                  theme.name.block(Text(
                     product.name ?? '',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     // legibility: out-of-stock (disabled) state, same grey as before
-                    style: loewBold.copyWith(
-                        fontSize: 15 * cs, height: 1.2, color: nameColor),
-                  ),
+                    style: theme.name.overMenu(
+                        loewBold.copyWith(
+                            fontSize: 15 * cs, height: 1.2, color: nameColor),
+                        KioskTheme.menuNameSize),
+                  )),
                   if (description != null) ...[
                     SizedBox(height: 4 * cs),
-                    Text(
+                    theme.description.block(Text(
                       description,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
-                      style: swiss721Light.copyWith(
-                        fontSize: 11.5 * cs,
-                        height: 1.3,
-                        // legibility: reference grey #8E8E8E, same as portrait card
-                        color: _kDescInk,
-                      ),
-                    ),
+                      style: theme.description.overMenu(
+                          swiss721Light.copyWith(
+                            fontSize: 11.5 * cs,
+                            height: 1.3,
+                            // legibility: reference grey #8E8E8E, same as portrait card
+                            color: _kDescInk,
+                          ),
+                          KioskTheme.menuDescriptionSize),
+                    )),
                   ],
                   if (allergens.isNotEmpty) ...[
                     SizedBox(height: 8 * cs),
@@ -149,17 +158,19 @@ class LandscapeProductCard extends StatelessWidget {
         ),
         Padding(
           padding: EdgeInsets.fromLTRB(14 * cs, 8 * cs, 14 * cs, 16 * cs),
-          child: Text(
+          child: theme.price.block(Text(
             PriceConverterHelper.convertPrice(product.price ?? 0),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             // legibility: out-of-stock (disabled) state, same grey as before
-            style: swiss721Light.copyWith(
-                fontSize: 16 * cs,
-                height: 1.2,
-                color: outOfStock ? _kOutOfStockGrey : _kPriceInk),
-          ),
+            style: theme.price.overMenu(
+                swiss721Light.copyWith(
+                    fontSize: 16 * cs,
+                    height: 1.2,
+                    color: outOfStock ? _kOutOfStockGrey : _kPriceInk),
+                KioskTheme.menuPriceSize),
+          )),
         ),
       ],
     );

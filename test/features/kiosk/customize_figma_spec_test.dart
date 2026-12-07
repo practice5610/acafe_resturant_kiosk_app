@@ -54,7 +54,8 @@ void main() {
       final int end = source.indexOf('\nclass ', start + 10);
       final String body = source.substring(start, end);
 
-      expect(body, contains('color: _kPanelBg'));
+      // Cream unless the kiosk has its own page colour saved.
+      expect(body, contains('.screenBg ?? _kPanelBg'));
       expect(body.contains('boxShadow'), isFalse,
           reason: 'Figma draws a 1px border, no drop shadow');
     });
@@ -453,7 +454,8 @@ void main() {
       final String body = source.substring(start, end);
       expect(body.contains('Icons.check'), isFalse);
       expect(body, contains('BoxShape.circle'));
-      expect(body, contains('color: Colors.black'));
+      // Black unless the kiosk has its own selected colour saved.
+      expect(body, contains('.optionSelected.text ?? Colors.black'));
     });
 
     test('a chosen add-on with no stepper moves its price to the top-right',

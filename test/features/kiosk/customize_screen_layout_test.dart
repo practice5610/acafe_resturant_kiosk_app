@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:acafe_customer/common/models/config_model.dart';
 import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:acafe_customer/common/providers/product_provider.dart';
@@ -18,6 +19,7 @@ import 'package:acafe_customer/features/splash/domain/reposotories/splash_repo.d
 import 'package:acafe_customer/features/splash/providers/splash_provider.dart';
 import 'package:acafe_customer/main.dart' show navigatorKey;
 import 'package:acafe_customer/features/kiosk/theme/kiosk_tokens.dart';
+import 'package:acafe_customer/utill/app_constants.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -136,8 +138,15 @@ void main() {
   }
 
   Future<void> pumpScreen(WidgetTester tester, Size viewport,
-      {bool stepFlow = false, Product? product}) async {
-    SharedPreferences.setMockInitialValues({});
+      {bool stepFlow = false,
+      Product? product,
+      Map<String, dynamic>? theme}) async {
+    SharedPreferences.setMockInitialValues({
+      if (theme != null) ...{
+        AppConstants.kioskDeviceCategory: 'kiosk',
+        AppConstants.kioskTheme: jsonEncode({'customize': theme}),
+      },
+    });
     final prefs = await SharedPreferences.getInstance();
     final dio = DioClient(
       'http://localhost',
@@ -647,5 +656,72 @@ void main() {
         reason: 'full=${heroFull.width} bare=${heroBare.width}');
     expect(heroFull.width, greaterThan(180),
         reason: 'hero stayed small with add-ons: ${heroFull.width}');
+  });
+
+  // ---- Version A (single screen) follows the saved theme ------------------
+
+  const List<String> themedTexts = [
+    'name', 'description', 'title', 'badge', //
+    'option_name', 'option_price', 'primary', 'secondary'
+  ];
+
+  testWidgets('single screen: every saved colour reaches the page',
+      (tester) async {
+    const Map<String, List<String>> keys = {
+      'screen': ['bg'],
+      'steps': ['bg', 'text'],
+      'option': ['bg'],
+      'option_selected': ['bg', 'text'],
+      'name': ['color', 'bg'],
+      'description': ['color', 'bg'],
+      'title': ['color', 'bg'],
+      'badge': ['color', 'bg'],
+      'option_name': ['color', 'bg'],
+      'option_price': ['color', 'bg'],
+      'primary': ['color', 'bg'],
+      'secondary': ['color', 'bg'],
+    };
+    for (final key in keys.entries) {
+      for (final String property in key.value) {
+        await pumpScreen(tester, const Size(1080, 1920), theme: {
+          key.key: {property: '#12F0A7'},
+        });
+        final element = tester.element(find.byType(KioskProductCustomizeScreen));
+        final picks = Provider.of<ProductProvider>(element, listen: false);
+        picks.setCartVariationIndex(0, 0, buildProduct(), false);
+        // One frame starts the card's colour fade, the next one ends it.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        int count = 0;
+        await tester.runAsync(() async {
+          final image =
+              await captureImage(tester.element(find.byType(MaterialApp)));
+          final data = (await image.toByteData())!;
+          for (int i = 0; i < data.lengthInBytes; i += 4) {
+            if (data.getUint32(i) == 0x12F0A7FF) count++;
+          }
+          image.dispose();
+        });
+        expect(count, greaterThan(0), reason: '${key.key}.$property');
+        await closeScreen(tester);
+      }
+    }
+  });
+
+  testWidgets('single screen: no saved size or font overflows', (tester) async {
+    for (final Size viewport in viewports) {
+      for (final String font in ['Poppins', 'NunitoSans', 'ScotchDisplay']) {
+        for (final double size in [6, 40]) {
+          await pumpScreen(tester, viewport, theme: {
+            for (final k in themedTexts)
+              k: {'size': size, 'font': font, 'bg': '#FFEEDD'},
+          });
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(tester.takeException(), isNull,
+              reason: '$viewport $font $size');
+          await closeScreen(tester);
+        }
+      }
+    }
   });
 }

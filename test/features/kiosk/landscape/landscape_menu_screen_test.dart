@@ -1,9 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:acafe_customer/common/models/cart_model.dart';
 import 'package:acafe_customer/common/models/config_model.dart';
+import 'package:acafe_customer/common/models/kiosk_theme.dart';
 import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:acafe_customer/common/providers/product_provider.dart';
+import 'package:acafe_customer/common/responsive/kiosk_shell.dart';
+import 'package:acafe_customer/features/kiosk/screens/kiosk_menu_screen.dart';
 import 'package:acafe_customer/data/datasource/remote/dio/dio_client.dart';
 import 'package:acafe_customer/data/datasource/remote/dio/logging_interceptor.dart';
 import 'package:acafe_customer/features/branch/providers/branch_provider.dart';
@@ -27,6 +31,7 @@ import 'package:acafe_customer/features/language/providers/localization_provider
 import 'package:acafe_customer/features/search/providers/search_provider.dart';
 import 'package:acafe_customer/features/splash/providers/splash_provider.dart';
 import 'package:acafe_customer/main.dart' show navigatorKey;
+import 'package:acafe_customer/utill/app_constants.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -115,8 +120,20 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(_loadFonts);
 
-  Future<Widget> harness(WidgetTester tester, {List<CartModel?>? cartLines}) async {
-    SharedPreferences.setMockInitialValues({});
+  Future<Widget> harness(WidgetTester tester,
+      {List<CartModel?>? cartLines,
+      Map<String, dynamic>? theme,
+      Widget portrait = const Text('PORTRAIT PLACEHOLDER',
+          textDirection: TextDirection.ltr)}) async {
+    SharedPreferences.setMockInitialValues({
+      if (theme != null) ...{
+        AppConstants.token: 'tok',
+        AppConstants.branch: 7,
+        AppConstants.kioskDeviceId: 42,
+        AppConstants.kioskDeviceCategory: 'kiosk',
+        AppConstants.kioskTheme: jsonEncode(theme),
+      },
+    });
     final prefs = await SharedPreferences.getInstance();
     final dio = DioClient('http://localhost', null,
         loggingInterceptor: LoggingInterceptor(), sharedPreferences: prefs);
@@ -154,7 +171,7 @@ void main() {
           builder: (context) => KioskLandscapeSwitch.resolve(
             context,
             '/menu-kiosk',
-            const Text('PORTRAIT PLACEHOLDER', textDirection: TextDirection.ltr),
+            portrait,
           ),
         ),
       ),
@@ -450,5 +467,155 @@ void main() {
 
     // Let the feedback timer fire so no Timer is pending when the test ends.
     await tester.pump(const Duration(seconds: 4));
+  });
+
+  // ---- the saved theme (admin > Device > Theme), shared with portrait ------
+
+  TextStyle styleOf(WidgetTester tester, String text) =>
+      tester.widget<Text>(find.text(text).first).style!;
+
+  testWidgets('the saved theme colours the landscape menu', (tester) async {
+    tester.view.physicalSize = const Size(1366, 1024);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(await harness(tester, theme: {
+      'screen': {'bg': '#102030'},
+      'sidebar': {'bg': '#203040', 'text': '#F0E0D0', 'bold': false},
+      'name': {'color': '#AA0001', 'font': 'Inter', 'bg': '#AA0002'},
+      'description': {'color': '#AA0003', 'bg': '#AA0004'},
+      'price': {'color': '#AA0005', 'bg': '#AA0006'},
+    }));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor,
+        const Color(0xFF102030));
+    final rail = tester.widget<Container>(find
+        .descendant(
+            of: find.byType(LandscapeCategoryRail),
+            matching: find.byType(Container))
+        .first);
+    expect((rail.decoration! as BoxDecoration).color, const Color(0xFF203040));
+    expect(styleOf(tester, 'MATCHA').color, const Color(0xFFF0E0D0));
+    expect(styleOf(tester, 'MATCHA').fontWeight, FontWeight.w500);
+    expect(styleOf(tester, 'Drink 0').color, const Color(0xFFAA0001));
+    expect(styleOf(tester, 'Drink 0').fontFamily, 'Inter');
+    expect(styleOf(tester, 'Tasty drink number 0').color,
+        const Color(0xFFAA0003));
+    for (final c in [0xFFAA0002, 0xFFAA0004, 0xFFAA0006]) {
+      expect(
+          find.byWidgetPredicate((w) => w is ColoredBox && w.color == Color(c)),
+          findsWidgets);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a saved size scales the landscape card like the portrait one',
+      (tester) async {
+    tester.view.physicalSize = const Size(1366, 1024);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(await harness(tester));
+    await tester.pump(const Duration(milliseconds: 100));
+    final double before = styleOf(tester, 'Drink 0').fontSize!;
+    await tester.pumpWidget(const SizedBox());
+    // 1.5x the portrait built-in name: 50 px on a 912-px card, in 300ths.
+    await tester.pumpWidget(await harness(tester, theme: {
+      'name': {'size': 50 * 300 / 912 * 1.5},
+    }));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(styleOf(tester, 'Drink 0').fontSize! / before, closeTo(1.5, 0.001));
+  });
+
+  testWidgets('live theme saves repaint the open menu and never overflow',
+      (tester) async {
+    for (final Size size in sizes.values) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(await harness(tester, theme: {}));
+      await tester.pump(const Duration(milliseconds: 100));
+      final auth = Provider.of<KioskAuthProvider>(
+          tester.element(find.byType(LandscapeCategoryRail)),
+          listen: false);
+      for (final String font in kKioskThemeFonts.keys) {
+        for (final double px in [6, 40]) {
+          final text = {'font': font, 'size': px, 'bg': '#FFEEDD'};
+          await auth.applyDeviceSettingsFromRealtime(
+              deviceId: 42,
+              branchId: 7,
+              theme: KioskTheme.fromJson({
+                'screen': {'bg': '#102030'},
+                'name': text,
+                'description': text,
+                'price': text,
+              }));
+          await tester.pump();
+          expect(tester.takeException(), isNull, reason: '$size $font $px');
+          expect(styleOf(tester, 'Drink 0').fontFamily,
+              kKioskThemeFonts[font]!.family);
+        }
+      }
+      // Reset in admin brings the built-in look back at once.
+      await auth.applyDeviceSettingsFromRealtime(
+          deviceId: 42, branchId: 7, theme: KioskTheme.none);
+      await tester.pump();
+      expect(
+          tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor,
+          const Color(0xFFF7F1DE));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('live saves and rotations never break the menu, both ways',
+      (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    tester.view.physicalSize = const Size(1080, 1920);
+    await tester.pumpWidget(await harness(tester,
+        theme: {}, portrait: const KioskShell(child: KioskMenuScreen())));
+    await tester.pump(const Duration(milliseconds: 100));
+    final auth = Provider.of<KioskAuthProvider>(
+        tester.element(find.byType(KioskMenuScreen)),
+        listen: false);
+    for (final Size size in const [
+      Size(1080, 1920),
+      Size(1366, 1024),
+      Size(768, 1280),
+      Size(1920, 1080),
+      Size(1080, 1920),
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pump();
+      expect(find.byType(KioskMenuScreen),
+          size.height > size.width ? findsOneWidget : findsNothing);
+      int n = 0;
+      for (final String font in kKioskThemeFonts.keys) {
+        for (final double px in [6, 40]) {
+          final text = {'font': font, 'size': px, 'bg': '#FFEEDD'};
+          n++;
+          await auth.applyDeviceSettingsFromRealtime(
+              deviceId: 42,
+              branchId: 7,
+              showCategoryImages: n.isEven,
+              categoryColumns: {1: 1 + n % 4},
+              theme: KioskTheme.fromJson({
+                'screen': {'bg': '#102030'},
+                'sidebar': {'bg': '#203040', 'text': '#F0E0D0', 'bold': n.isOdd},
+                'name': text,
+                'description': text,
+                'price': text,
+              }));
+          await tester.pump();
+          expect(tester.takeException(), isNull, reason: '$size $font $px');
+        }
+      }
+      await auth.applyDeviceSettingsFromRealtime(
+          deviceId: 42, branchId: 7, theme: KioskTheme.none);
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: '$size reset');
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 6));
   });
 }

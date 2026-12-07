@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'package:acafe_customer/common/models/kiosk_theme.dart';
 import 'package:acafe_customer/features/category/providers/category_provider.dart';
 import 'package:acafe_customer/features/kiosk/landscape/landscape_menu_spec.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
@@ -28,6 +29,9 @@ class LandscapeCategoryRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool showImages = context.watch<KioskAuthProvider>().showImages;
+    // Per-kiosk theme (admin > Device > Theme). Null field = the built-in look.
+    final KioskTheme theme = context
+        .select<KioskAuthProvider, KioskTheme>((a) => a.portraitTheme);
     final splash = Provider.of<SplashProvider>(context, listen: false);
     final String? base = splash.baseUrls?.categoryImageUrl;
     final BorderRadius radius =
@@ -36,7 +40,7 @@ class LandscapeCategoryRail extends StatelessWidget {
     return Container(
       width: LandscapeMenuSpec.railWidth * s,
       decoration: BoxDecoration(
-        color: LandscapeMenuSpec.surface,
+        color: theme.sidebarBg ?? LandscapeMenuSpec.surface,
         borderRadius: radius,
         border: Border.all(
             color: LandscapeMenuSpec.railBorder,
@@ -63,6 +67,7 @@ class LandscapeCategoryRail extends StatelessWidget {
                   : null;
               return _RailItem(
                 s: s,
+                theme: theme,
                 name: c.name ?? '',
                 imageUrl: img,
                 showImage: showImages,
@@ -79,6 +84,7 @@ class LandscapeCategoryRail extends StatelessWidget {
 
 class _RailItem extends StatelessWidget {
   final double s;
+  final KioskTheme theme;
   final String name;
   final String? imageUrl;
   final bool showImage;
@@ -87,6 +93,7 @@ class _RailItem extends StatelessWidget {
 
   const _RailItem({
     required this.s,
+    required this.theme,
     required this.name,
     required this.imageUrl,
     required this.showImage,
@@ -96,6 +103,7 @@ class _RailItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Color ink = theme.sidebarText ?? Colors.black;
     final Widget label = SizedBox(
       width: LandscapeMenuSpec.railLabelWidth * s,
       child: Text(
@@ -107,7 +115,8 @@ class _RailItem extends StatelessWidget {
           fontSize: 11.5 * s,
           height: 1,
           letterSpacing: 0,
-          color: Colors.black,
+          color: ink,
+          fontWeight: theme.sidebarBold == false ? FontWeight.w500 : null,
         ),
       ),
     );
@@ -124,7 +133,7 @@ class _RailItem extends StatelessWidget {
             ? BoxDecoration(
                 borderRadius:
                     BorderRadius.circular(LandscapeMenuSpec.railItemRadius * s),
-                border: Border.all(color: Colors.black, width: 1.5 * s),
+                border: Border.all(color: ink, width: 1.5 * s),
               )
             : null,
         child: showImage
@@ -137,12 +146,17 @@ class _RailItem extends StatelessWidget {
                     padding: EdgeInsets.symmetric(
                         vertical: LandscapeMenuSpec.railImagePadV * s),
                     // Some category photos are opaque white squares; tinting
-                    // by the panel colour lets their background disappear.
+                    // by the panel colour lets their background disappear. A
+                    // themed panel can be any colour, which would stain the
+                    // photo itself, so there it is drawn as it is (portrait).
                     child: imageUrl == null
                         ? null
                         : ColorFiltered(
-                            colorFilter: const ColorFilter.mode(
-                                LandscapeMenuSpec.surface, BlendMode.modulate),
+                            colorFilter: ColorFilter.mode(
+                                theme.sidebarBg == null
+                                    ? LandscapeMenuSpec.surface
+                                    : Colors.white,
+                                BlendMode.modulate),
                             child: KioskTrimmedImage(
                                 image: imageUrl!,
                                 filterQuality: FilterQuality.medium),
