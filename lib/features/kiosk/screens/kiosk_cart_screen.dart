@@ -11,6 +11,8 @@ import 'package:acafe_customer/features/coupon/providers/coupon_provider.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_cart_totals.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_coupon_helper.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_session.dart';
+import 'package:acafe_customer/features/kiosk/landscape/kiosk_orientation.dart';
+import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_order_note_dialog.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_order_note_sheet.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_ui.dart';
@@ -358,7 +360,12 @@ class _OrderNoteBar extends StatelessWidget {
         ),
       ),
       child: KioskTap(
-        onTap: () => openKioskOrderNote(context),
+        // This cart can also show in a landscape window (back from the name
+        // step), where the portrait note sheet does not fit.
+        onTap: () => classifyKioskLayout(MediaQuery.sizeOf(context)) ==
+                KioskLayoutMode.landscape
+            ? showLandscapeOrderNoteDialog(context)
+            : openKioskOrderNote(context),
         child: Padding(
           padding: padding,
           child: Row(

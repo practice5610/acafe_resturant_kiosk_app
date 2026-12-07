@@ -20,7 +20,8 @@ const Color _kInputText = Color(0xFF231F20);
 const Color _kInputHint = Color(0xFF706D63);
 const Color _kPanelBg = Color(0xFFF7F1DE);
 
-const int _kNoteMaxLength = 255;
+/// Longest order note, shared with the landscape pop-up.
+const int kKioskOrderNoteMaxLength = 255;
 
 const String _kNoteHint =
     'Anything we should know? Let us know about cutlery, napkins, straws, '
@@ -112,7 +113,7 @@ class _KioskOrderNoteSheetState extends State<KioskOrderNoteSheet> {
   void _insert(String text) {
     final TextSelection sel = _selection;
     final String next = _controller.text.replaceRange(sel.start, sel.end, text);
-    if (next.length > _kNoteMaxLength) return;
+    if (next.length > kKioskOrderNoteMaxLength) return;
     _controller.value = TextEditingValue(
       text: next,
       selection: TextSelection.collapsed(offset: sel.start + text.length),

@@ -12,7 +12,7 @@ import 'package:acafe_customer/features/kiosk/landscape/landscape_menu_spec.dart
 import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_deal_provider.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_order_line_card.dart';
-import 'package:acafe_customer/features/kiosk/widgets/kiosk_order_note_sheet.dart';
+import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_order_note_dialog.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_trimmed_image.dart';
 import 'package:acafe_customer/features/splash/providers/splash_provider.dart';
@@ -475,7 +475,7 @@ class _ComboPhotos extends StatelessWidget {
 }
 
 /// "Add an order note" row (Figma 2780:447-449, 71.5 high between its rules).
-/// Opens the same editor the portrait cart and the landscape summary use; once
+/// Opens the same note pop-up the landscape summary uses; once
 /// a note exists the row shows it, with EDIT in place of the "+".
 class _NoteRow extends StatelessWidget {
   final double s;
@@ -489,7 +489,7 @@ class _NoteRow extends StatelessWidget {
     return Opacity(
       opacity: enabled ? 1.0 : 0.3,
       child: KioskTap(
-        onTap: enabled ? () => openKioskOrderNote(context) : null,
+        onTap: enabled ? () => showLandscapeOrderNoteDialog(context) : null,
         child: Container(
           key: const Key('landscape-order-note'),
           height: 71.5 * s,

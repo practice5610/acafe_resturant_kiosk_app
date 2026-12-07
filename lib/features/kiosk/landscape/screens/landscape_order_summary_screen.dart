@@ -22,7 +22,7 @@ import 'package:acafe_customer/features/kiosk/screens/kiosk_deal_detail_screen.d
     show openKioskCartLine;
 import 'package:acafe_customer/features/kiosk/screens/kiosk_order_line_card.dart'
     show KioskLinePriceRow;
-import 'package:acafe_customer/features/kiosk/widgets/kiosk_order_note_sheet.dart';
+import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_order_note_dialog.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_ui.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_upsell_sheet.dart';
@@ -767,8 +767,7 @@ class _SummaryCard extends StatelessWidget {
 }
 
 /// "Add an order note" / "Order note" (with its value + EDIT) — opens the
-/// SAME editor portrait uses (`openKioskOrderNote`), which writes the note
-/// straight to `CartProvider`.
+/// landscape note pop-up, which writes the note straight to `CartProvider`.
 class _NoteRow extends StatelessWidget {
   final double s;
   final String note;
@@ -778,7 +777,7 @@ class _NoteRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool hasNote = note.trim().isNotEmpty;
     return KioskTap(
-      onTap: () => openKioskOrderNote(context),
+      onTap: () => showLandscapeOrderNoteDialog(context),
       child: Row(
         children: [
           Expanded(

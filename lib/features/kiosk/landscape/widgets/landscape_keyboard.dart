@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -267,7 +269,7 @@ class _LandscapeKeyState extends State<_LandscapeKey> {
             borderRadius: BorderRadius.circular(widget.radius),
             border: Border.all(
               color: LandscapeKeyboard.keyBorder,
-              width: widget.borderWidth.clamp(1.0, widget.borderWidth <= 0 ? 1.0 : widget.borderWidth),
+              width: math.max(1.0, widget.borderWidth),
             ),
           ),
           child: widget.icon != null
