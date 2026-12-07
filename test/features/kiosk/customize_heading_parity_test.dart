@@ -16,6 +16,7 @@ import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
 import 'package:acafe_customer/features/splash/domain/reposotories/splash_repo.dart';
 import 'package:acafe_customer/features/splash/providers/splash_provider.dart';
 import 'package:acafe_customer/main.dart' show navigatorKey;
+import 'package:acafe_customer/utill/app_constants.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -109,7 +110,9 @@ void main() {
 
   Future<void> pumpScreen(WidgetTester tester, Size viewport,
       {bool withAllergen = true, Product? product}) async {
-    SharedPreferences.setMockInitialValues({});
+    // The strip only shows while the branch's allergen switch is on.
+    SharedPreferences.setMockInitialValues(
+        {AppConstants.kioskAllergenTagEnabled: true});
     final prefs = await SharedPreferences.getInstance();
     final dio = DioClient(
       'http://localhost',

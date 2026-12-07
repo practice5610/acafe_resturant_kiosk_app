@@ -113,6 +113,8 @@ void main() {
       AppConstants.branch: 1,
       AppConstants.kioskDeviceId: 1,
       AppConstants.kioskOrderingExperience: 'version_a',
+      // The strip only shows while the branch's allergen switch is on.
+      AppConstants.kioskAllergenTagEnabled: true,
     });
     final prefs = await SharedPreferences.getInstance();
     final dio = DioClient(
