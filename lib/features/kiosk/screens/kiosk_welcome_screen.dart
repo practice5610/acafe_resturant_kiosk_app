@@ -11,8 +11,10 @@ import 'package:acafe_customer/features/category/providers/category_provider.dar
 import 'package:acafe_customer/features/kiosk/domain/kiosk_intro_image.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_language_offering.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_menu_image_helper.dart';
+import 'package:acafe_customer/features/kiosk/domain/kiosk_menu_image_warmer.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_payment_resume.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_translate.dart';
+import 'package:acafe_customer/features/kiosk/landscape/kiosk_orientation.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_deal_provider.dart';
 import 'package:acafe_customer/features/language/providers/localization_provider.dart';
 import 'package:acafe_customer/features/splash/providers/splash_provider.dart';
@@ -400,10 +402,21 @@ class _KioskWelcomeScreenState extends State<KioskWelcomeScreen> {
     final splash = Provider.of<SplashProvider>(context, listen: false);
     categories.warmKioskMenuFromDisk(locale).then((_) {
       if (!mounted) return;
+      if (_isLandscape) {
+        // The landscape menu wants every picture ready; this idle screen is
+        // the time to load them.
+        KioskMenuImageWarmer.warmAll(categories, splash.baseUrls,
+            deals: context.read<KioskDealProvider>().deals);
+        return;
+      }
       KioskMenuImageHelper.precacheAroundSelected(context, categories, splash,
           includeOptions: true);
     });
   }
+
+  bool get _isLandscape =>
+      classifyKioskLayout(MediaQuery.sizeOf(context)) ==
+      KioskLayoutMode.landscape;
 
   Future<void> _selectLanguage(LanguageModel language) async {
     final localization =
@@ -450,13 +463,19 @@ class _KioskWelcomeScreenState extends State<KioskWelcomeScreen> {
     // first paint has no shimmer; neighbours warm in the background. Bounded by
     // a timeout so a slow network can never freeze the tap.
     try {
-      await KioskMenuImageHelper.precacheAroundSelected(
-        context,
-        categories,
-        splash,
-        awaitVisible: true,
-        includeOptions: true,
-      ).timeout(const Duration(seconds: 3), onTimeout: () {});
+      final Future<void> firstCategory = _isLandscape
+          ? KioskMenuImageWarmer.warmFirstScreen(
+              categories.categoryProductModel?.products ?? const [],
+              splash.baseUrls)
+          : KioskMenuImageHelper.precacheAroundSelected(
+              context,
+              categories,
+              splash,
+              awaitVisible: true,
+              includeOptions: true,
+            );
+      await firstCategory.timeout(const Duration(seconds: 3),
+          onTimeout: () {});
     } catch (_) {}
     if (!mounted) return;
 

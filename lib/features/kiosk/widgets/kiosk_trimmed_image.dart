@@ -11,6 +11,8 @@
 // Purely visual: same URL, same CustomImageWidget (cache, placeholder,
 // shimmer, picture-less mode). If the bounds cannot be read, it falls back to
 // plain BoxFit.contain.
+import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -68,6 +70,50 @@ class KioskTrimmedImage extends StatefulWidget {
   /// url → bounds (null = could not be read; use plain contain).
   static final Map<String, _Bounds?> _cache = <String, _Bounds?>{};
 
+  /// [url] names a real file this device is allowed to show.
+  static bool isMeasurable(String url) =>
+      CustomImageWidget.showProductImages &&
+      url.isNotEmpty &&
+      !CustomImageWidget.isDefaultImage(url) &&
+      !url.endsWith('/') &&
+      !url.endsWith('/null');
+
+  /// Decoded and measured: the photo paints on the first frame, at its final
+  /// size, with no shimmer.
+  static bool isReady(String url) {
+    if (!_cache.containsKey(url)) return false;
+    final ImageCacheStatus status = PaintingBinding.instance.imageCache
+        .statusForKey(CustomImageWidget.provider(url));
+    return status.tracked && !status.pending;
+  }
+
+  /// Download and decode [url] ahead of time and, with [measure], read its
+  /// visible bounds. Returns the decoded size in bytes, or null when it failed;
+  /// a failure is not remembered, so showing the photo later tries again.
+  static Future<int?> warm(String url, {bool measure = true}) {
+    final Completer<int?> done = Completer<int?>();
+    final ImageStream stream =
+        CustomImageWidget.provider(url).resolve(ImageConfiguration.empty);
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener(
+      (ImageInfo info, bool _) async {
+        stream.removeListener(listener);
+        final int bytes = info.sizeBytes;
+        if (measure && !_cache.containsKey(url)) {
+          _cache[url] = await _KioskTrimmedImageState._measure(info.image);
+        }
+        info.dispose();
+        if (!done.isCompleted) done.complete(bytes);
+      },
+      onError: (Object _, StackTrace? __) {
+        stream.removeListener(listener);
+        if (!done.isCompleted) done.complete(null);
+      },
+    );
+    stream.addListener(listener);
+    return done.future;
+  }
+
   @override
   State<KioskTrimmedImage> createState() => _KioskTrimmedImageState();
 }
@@ -79,12 +125,7 @@ class _KioskTrimmedImageState extends State<KioskTrimmedImage> {
   bool get _known => KioskTrimmedImage._cache.containsKey(widget.image);
 
   /// There is a file whose bounds can be read.
-  bool get _measurable =>
-      CustomImageWidget.showProductImages &&
-      widget.image.isNotEmpty &&
-      !CustomImageWidget.isDefaultImage(widget.image) &&
-      !widget.image.endsWith('/') &&
-      !widget.image.endsWith('/null');
+  bool get _measurable => KioskTrimmedImage.isMeasurable(widget.image);
 
   /// [KioskTrimmedImage.pending] was shown, so the photo has to be revealed.
   bool _waited = false;
@@ -124,10 +165,10 @@ class _KioskTrimmedImageState extends State<KioskTrimmedImage> {
         CustomImageWidget.provider(url).resolve(ImageConfiguration.empty);
     final listener = ImageStreamListener(
       (ImageInfo info, bool _) {
-        // Clone: the stream owns info.image and may dispose it.
-        final ui.Image img = info.image.clone();
-        _measure(img).then((bounds) {
-          img.dispose();
+        // This listener owns [info]; undisposed it would pin the decoded photo
+        // in memory for good.
+        _measure(info.image).then((bounds) {
+          info.dispose();
           KioskTrimmedImage._cache[url] = bounds;
           if (mounted && widget.image == url) {
             setState(() {});
@@ -152,8 +193,9 @@ class _KioskTrimmedImageState extends State<KioskTrimmedImage> {
       final int w = img.width, h = img.height;
       final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
       if (data == null || w == 0 || h == 0) return null;
-      // Sample every 2nd pixel; alpha > 16 counts as content.
-      const int step = 2;
+      // Sample every 2nd pixel (coarser on very large files, so one oversized
+      // upload cannot stall the screen); alpha > 16 counts as content.
+      final int step = math.max(2, math.max(w, h) ~/ 600);
       int minX = w, minY = h, maxX = -1, maxY = -1;
       for (int y = 0; y < h; y += step) {
         final int row = y * w * 4;

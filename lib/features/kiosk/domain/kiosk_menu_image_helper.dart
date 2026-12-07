@@ -132,7 +132,6 @@ class KioskMenuImageHelper {
   /// The de-duplicated option image URLs for [products] — variation values
   /// (under the product image base) and add-ons (under the add-on base).
   /// Pure, so it is testable without a network or a widget tree.
-  @visibleForTesting
   static ({Set<String> variations, Set<String> addons}) optionImageUrls(
     List<Product> products, {
     required String? productImageBase,

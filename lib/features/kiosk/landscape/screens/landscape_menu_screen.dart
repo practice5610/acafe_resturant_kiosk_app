@@ -24,6 +24,7 @@ import 'package:acafe_customer/features/kiosk/domain/kiosk_coupon_helper.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_deal.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_language_offering.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_menu_filter.dart';
+import 'package:acafe_customer/features/kiosk/domain/kiosk_menu_image_warmer.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_translate.dart';
 import 'package:acafe_customer/features/kiosk/landscape/landscape_menu_logic.dart';
 import 'package:acafe_customer/features/kiosk/landscape/landscape_menu_spec.dart';
@@ -51,6 +52,7 @@ import 'package:acafe_customer/features/kiosk/widgets/kiosk_upsell_sheet.dart'
     show openKioskCheckout;
 import 'package:acafe_customer/features/language/providers/localization_provider.dart';
 import 'package:acafe_customer/features/search/providers/search_provider.dart';
+import 'package:acafe_customer/features/splash/providers/splash_provider.dart';
 import 'package:acafe_customer/helper/router_helper.dart';
 import 'package:acafe_customer/utill/app_constants.dart';
 import 'package:acafe_customer/utill/styles.dart';
@@ -120,6 +122,12 @@ class _LandscapeMenuScreenState extends State<LandscapeMenuScreen> {
   String? _toast;
   Timer? _feedbackTimer;
 
+  CategoryProvider? _menu;
+  String _warmedProducts = '';
+
+  /// Counts category taps, so a slow one cannot replace a later one.
+  int _categoryTap = 0;
+
   @override
   void initState() {
     super.initState();
@@ -138,6 +146,7 @@ class _LandscapeMenuScreenState extends State<LandscapeMenuScreen> {
     _searchFocus.dispose();
     _searchCtrl.dispose();
     _cart?.removeListener(_onCartChanged);
+    _menu?.removeListener(_onMenuChanged);
     _feedbackTimer?.cancel();
     super.dispose();
   }
@@ -151,7 +160,33 @@ class _LandscapeMenuScreenState extends State<LandscapeMenuScreen> {
       await category.ensureKioskMenuReady(localeCode: locale);
     }
     if (!mounted) return;
-    Provider.of<KioskDealProvider>(context, listen: false).fetchDeals();
+    _menu = category..addListener(_onMenuChanged);
+    _warmImages();
+    await Provider.of<KioskDealProvider>(context, listen: false).fetchDeals();
+    // Again with the deal banners; everything already loaded is skipped.
+    if (mounted) _warmImages();
+  }
+
+  /// Load every menu picture in the background, so no category, product or
+  /// add-on ever opens on an empty photo.
+  void _warmImages() {
+    final CategoryProvider category = context.read<CategoryProvider>();
+    _warmedProducts = _productImages(category);
+    KioskMenuImageWarmer.warmAll(
+      category,
+      context.read<SplashProvider>().baseUrls,
+      deals: context.read<KioskDealProvider>().deals,
+    );
+  }
+
+  static String _productImages(CategoryProvider category) =>
+      category.allPrefetchedProducts.map((p) => '${p.id}:${p.image}').join(',');
+
+  /// A live menu update (new product, replaced photo) warms the new pictures
+  /// before the customer reaches them.
+  void _onMenuChanged() {
+    if (!mounted || _productImages(_menu!) == _warmedProducts) return;
+    _warmImages();
   }
 
   /// B-03: a product added from the menu appends a line; the toast and the
@@ -190,8 +225,21 @@ class _LandscapeMenuScreenState extends State<LandscapeMenuScreen> {
     // Picking a category is leaving search (portrait behaviour).
     if (_searchOpen || _searchCtrl.text.isNotEmpty) _closeSearch();
     final category = Provider.of<CategoryProvider>(context, listen: false);
+    final baseUrls = context.read<SplashProvider>().baseUrls;
+    final int tap = ++_categoryTap;
     category.setSelectedCategoryHighlight('$id');
+
+    // Normally everything is warm and the grid swaps at once. Only a tap that
+    // beats the background loading keeps the current grid up for a moment
+    // instead of showing cards without photos.
+    final List<Product> products = category.kioskProductsForCategoryIds([id]);
+    if (!KioskMenuImageWarmer.isFirstScreenReady(products, baseUrls)) {
+      await KioskMenuImageWarmer.warmFirstScreen(products, baseUrls)
+          .timeout(const Duration(milliseconds: 1200), onTimeout: () {});
+      if (!mounted || tap != _categoryTap) return;
+    }
     await category.selectKioskCategory('$id');
+    if (mounted && tap == _categoryTap) _warmImages();
   }
 
   /// B-04: YES, CANCEL ends this customer's visit — order, coupon, note,
