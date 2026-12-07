@@ -251,7 +251,11 @@ class ProductProvider extends DataSyncProvider {
           _addOnQtyList.add(1);
         } else if(addOnIdList.contains(addOn.id)) {
           _addOnActiveList.add(true);
-          _addOnQtyList.add(cart.addOnIds![addOnIdList.indexOf(addOn.id)].quantity);
+          // A saved line can hold several of an add-on whose stepper has since
+          // been switched off; with no control to see or change it, it is one.
+          _addOnQtyList.add(product.addOnShowsStepper(addOn)
+              ? cart.addOnIds![addOnIdList.indexOf(addOn.id)].quantity
+              : 1);
         }else {
           _addOnActiveList.add(false);
           _addOnQtyList.add(1);
@@ -388,12 +392,16 @@ class ProductProvider extends DataSyncProvider {
       final bool currentlyOn = _addOnActiveList[index];
       if (currentlyOn && !isRequired) {
         _addOnActiveList[index] = false;
+        if (index < _addOnQtyList.length) _addOnQtyList[index] = 1;
       } else {
         // Clear only the remainder. Sweeping the whole group here would turn
         // the defaults off, which is exactly the lock this method enforces.
         for (final int i in groupIndexes) {
           if (i >= 0 && i < _addOnActiveList.length && !defaultIndexes.contains(i)) {
             _addOnActiveList[i] = i == index;
+            if (!_addOnActiveList[i] && i < _addOnQtyList.length) {
+              _addOnQtyList[i] = 1;
+            }
           }
         }
       }
@@ -416,6 +424,8 @@ class ProductProvider extends DataSyncProvider {
     }
 
     _addOnActiveList[index] = turningOn;
+    // A deselected add-on starts again from one portion.
+    if (!turningOn && index < _addOnQtyList.length) _addOnQtyList[index] = 1;
     notifyListeners();
   }
 

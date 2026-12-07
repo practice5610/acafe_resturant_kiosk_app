@@ -1,3 +1,5 @@
+import 'package:acafe_customer/common/widgets/search_empty_state.dart';
+import 'package:acafe_customer/helper/search_input.dart';
 import 'package:flutter/material.dart';
 import 'package:acafe_customer/common/models/kiosk_theme.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_staff_exit_trigger.dart';
@@ -326,7 +328,7 @@ class _KioskMenuScreenState extends State<KioskMenuScreen> {
                                           u: u,
                                           landscape: landscape,
                                           tagFilters: _selectedTagPills,
-                                          searchQuery: value.text.trim(),
+                                          searchQuery: sanitizeSearchQuery(value.text),
                                         ),
                                       ),
                                     ),
@@ -890,14 +892,26 @@ class _EmptyProductArea extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool byAllergen = KioskAllergenPreferences.instance.hasSelection;
 
+    if (searchQuery.isNotEmpty && !byAllergen) {
+      return SearchEmptyState(
+        message:
+            '${kioskTranslate(context, 'no_search_results', 'No products found for')} \u201C${echoSearchTerm(searchQuery)}\u201D',
+        style: rubikRegular.copyWith(
+            fontSize: 44 * s,
+            letterSpacing: 0,
+            color: Theme.of(context).hintColor),
+        iconSize: 140 * s,
+        gap: 32 * s,
+        padding: 32 * s,
+      );
+    }
+
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            searchQuery.isNotEmpty && !byAllergen
-                ? '${kioskTranslate(context, 'no_search_results', 'No products found for')} "$searchQuery"'
-                : byAllergen
+            byAllergen
                     // "No items" reads as a broken menu. Name the cause.
                     ? kioskTranslate(context, 'allergen_no_matching_items',
                         'No items match your allergen filters')

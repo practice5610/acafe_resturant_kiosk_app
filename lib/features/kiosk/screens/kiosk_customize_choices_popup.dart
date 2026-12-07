@@ -242,7 +242,7 @@ class _ChoicesPopup extends StatelessWidget {
                       kioskTranslate(context, 'change', 'Change').toUpperCase(),
                   onTap: () => onEditPage(page),
                 );
-              } else if (group.isSingle) {
+              } else if (!group.showsStepper(addon)) {
                 trailing = _ChoicesTrash(
                     u: u, onTap: remove, alignment: Alignment.topRight);
               } else if (quantity > 1) {

@@ -99,7 +99,7 @@ Future<Widget> _harness(
         body: Align(
           alignment: Alignment.topLeft,
           child: SizedBox(
-            width: 294,
+            width: 336,
             child: LandscapeOrderLineCard(
               cart: cart,
               index: 0,
@@ -121,7 +121,7 @@ void main() {
     await tester.pumpWidget(await _harness(tester, cart: _line(quantity: 1)));
     await tester.pump();
 
-    expect(find.text('−'), findsNothing);
+    expect(find.text('-'), findsNothing);
     expect(find.byType(SvgPicture), findsOneWidget);
     expect(find.text('1'), findsOneWidget);
   });
@@ -130,7 +130,7 @@ void main() {
     await tester.pumpWidget(await _harness(tester, cart: _line(quantity: 2)));
     await tester.pump();
 
-    expect(find.text('−'), findsOneWidget);
+    expect(find.text('-'), findsOneWidget);
     expect(find.byType(SvgPicture), findsNothing);
     expect(find.text('2'), findsOneWidget);
   });
@@ -190,13 +190,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('image is 78.676 x 118 at s=1 (Figma B-02)', (tester) async {
+  testWidgets('photo is 80 x 103 in a 64-wide column (Figma 2785:2265)',
+      (tester) async {
     await tester.pumpWidget(await _harness(tester, cart: _line()));
     await tester.pump();
 
-    final Size size = tester.getSize(find.byType(ClipRRect).first);
-    expect(size.width, closeTo(78.676, 1));
-    expect(size.height, closeTo(118, 1));
+    final Finder photo = find.byKey(const Key('landscape-line-photo'));
+    expect(tester.getSize(photo), const Size(80, 103));
+    expect(tester.getCenter(photo).dx, closeTo(33, 0.5));
   });
 
   testWidgets('highlighted card keeps the same outer width (border drawn inside)',

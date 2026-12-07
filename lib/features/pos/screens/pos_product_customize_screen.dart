@@ -1,3 +1,5 @@
+import 'package:acafe_customer/features/pos/widgets/pos_order_more_menu.dart';
+import 'package:acafe_customer/features/kiosk/widgets/kiosk_discard_guard.dart';
 import 'package:acafe_customer/common/models/cart_model.dart';
 import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:acafe_customer/common/providers/product_provider.dart';
@@ -167,14 +169,18 @@ void _openPosCustomizeNow(
 
   Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => PosProductCustomizeScreen(
-        product: product,
-        cartIndex: cartIndex,
-        initialInstruction: cart?.instruction,
-        customerNameController: customerNameController,
-        tableController: tableController,
-        orderType: orderType,
-        onOrderTypeChanged: onOrderTypeChanged,
+      builder: (_) => KioskDiscardGuard(
+        confirm: (context) =>
+            showPosDiscardChoicesConfirm(context, name: product.name ?? ''),
+        child: PosProductCustomizeScreen(
+          product: product,
+          cartIndex: cartIndex,
+          initialInstruction: cart?.instruction,
+          customerNameController: customerNameController,
+          tableController: tableController,
+          orderType: orderType,
+          onOrderTypeChanged: onOrderTypeChanged,
+        ),
       ),
     ),
   );
@@ -469,6 +475,9 @@ class _PosProductCustomizeScreenState extends State<PosProductCustomizeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // The note and the staged items are choices too.
+    KioskDiscardGuard.maybeOf(context)?.extra =
+        '${_instruction ?? ''}|${_staged.length}';
     final PosMetrics? metrics = PosMetrics.maybeOf(context);
     final bool sideReceipt = metrics?.showsSideReceipt ?? true;
 
@@ -516,7 +525,8 @@ class _PosProductCustomizeScreenState extends State<PosProductCustomizeScreen> {
                           productProvider: productProvider,
                           sections: sections,
                           sectionKey: _sectionKey,
-                          onBack: () => Navigator.of(context).pop(),
+                          onBack: () => KioskDiscardGuard.close(
+                              context, () => Navigator.of(context).pop()),
                           onAddNote: _showAddNote,
                           hasNote: _instruction?.isNotEmpty ?? false,
                           onDuplicate: canDuplicate
@@ -1318,7 +1328,7 @@ class _AddOnsSection extends StatelessWidget {
                         selected: selected,
                         isDefault: isDefault,
                         quantity: quantity,
-                        showQuantity: selected && !group.isSingle && !isDefault,
+                        showQuantity: selected && group.showsStepper(addon),
                         onTap: () {
                           if (isDefault) return;
                           productProvider.toggleAddOnInGroup(

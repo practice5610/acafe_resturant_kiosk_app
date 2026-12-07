@@ -30,7 +30,12 @@ const Key kKioskDealBannerCardKey = Key('kiosk-deal-banner-card');
 class KioskDealPromoBanner extends StatefulWidget {
   final double s;
   final List<KioskDeal> deals;
-  const KioskDealPromoBanner({super.key, required this.s, required this.deals});
+
+  /// Corner radius of the artwork. Null = the 60-design-px default.
+  final double? radius;
+
+  const KioskDealPromoBanner(
+      {super.key, required this.s, required this.deals, this.radius});
 
   @override
   State<KioskDealPromoBanner> createState() => _KioskDealPromoBannerState();
@@ -131,6 +136,7 @@ class _KioskDealPromoBannerState extends State<KioskDealPromoBanner> {
               imageUrl: urls[index],
               slot: slot,
               imageAspect: _aspects[urls[index]],
+              radius: widget.radius,
             );
 
         if (deals.length == 1) {
@@ -307,12 +313,15 @@ class _DealBannerTile extends StatelessWidget {
   /// This banner's own ratio, or null while it is still resolving.
   final double? imageAspect;
 
+  final double? radius;
+
   const _DealBannerTile({
     required this.s,
     required this.deal,
     required this.imageUrl,
     required this.slot,
     this.imageAspect,
+    this.radius,
   });
 
   @override
@@ -334,7 +343,7 @@ class _DealBannerTile extends StatelessWidget {
       imageUrl: imageUrl,
       // Corner radius is a Figma value at s = 1; on a capped banner it must
       // shrink with the card or it eats the artwork.
-      radius: math.min(60 * s, box.height * 0.12),
+      radius: math.min(radius ?? 60 * s, box.height * 0.12),
       fallback: const DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(

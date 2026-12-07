@@ -1,66 +1,57 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import 'package:acafe_customer/features/kiosk/widgets/kiosk_ui.dart';
-import 'package:acafe_customer/features/kiosk/domain/kiosk_chrome_spec.dart';
 import 'package:acafe_customer/common/models/language_model.dart';
 import 'package:acafe_customer/features/category/providers/category_provider.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_language_offering.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_translate.dart';
-import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
+import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_popup.dart';
 import 'package:acafe_customer/features/language/providers/localization_provider.dart';
+import 'package:acafe_customer/utill/cjk_fonts.dart';
 import 'package:acafe_customer/utill/styles.dart';
 
 // ===========================================================================
-// B-00a "Select language" pop-up — Figma node `2305:3423` (`B-00a Language
-// pop-up`), card `2305:3628` (`language-selector-screen`). Values below are
-// read straight off that frame, authored against the same 1366x1024 landscape
-// base every other `landscape/**` screen uses, so they are multiplied by `s`
-// with no extra conversion.
+// B-00a "Select language" pop-up — the shared pop-up shell
+// (`landscape_popup.dart`) with a list of language rows at y 142 (544 wide,
+// 60 high, gap 8) and 48 below it. With six rows that is the frame's 590.
+//
+// The frame shows ONE example state (six languages, Nederlands selected); the
+// app's rules win over it:
+//   * rows   = the languages this device offers (Settings → Hardware), in
+//              `AppConstants.languages` order — the same order every other
+//              picker uses, and the frame's order for the six it shows;
+//   * height = follows the row count;
+//   * selected = the CURRENT language, never a hard-coded one.
 //
 // A new widget rather than a landscape mode of `KioskLanguageSheet`: that
-// sheet is also opened from the portrait welcome/menu screens, and the Figma
-// chrome here (centred card, whole-row 85% dimming on unselected rows) is
-// different enough from the portrait card that branching it in place would
-// mean threading a `landscape` flag through someone else's widget — the same
-// reasoning `landscape_order_line_card.dart` documents for not reusing
-// `KioskOrderLineCard`.
+// sheet is also opened from the portrait welcome/menu screens, and portrait
+// must not change when landscape does.
 // ===========================================================================
 
-const double _kCardWidth = 750;
-const double _kCardPadding = 34.65;
-const double _kCardGap = 23.1;
-const double _kCardRadius = 10.83;
-const double _kCardBorder = 2.17;
+const double _kRowsTop = 142;
+const double _kBottomPadding = 48;
 
-const double _kTitleSize = 26;
-const double _kSubtitleSize = 17.3;
-
-const double _kRowHeight = 68.9;
-const double _kRowGap = 8.66;
-const double _kRowRadius = 8.66;
-const double _kRowPaddingH = 17.3;
-const double _kFlagSize = 32.84;
-const double _kLabelSize = 14.44;
-
-const Color _kCardSurface = Color(0xFFFBF8EF);
-const Color _kCardInk = Color(0xFF0D0D0D);
-const Color _kRowSurface = Color(0xFFFAF9F7);
-const Color _kRowBorderIdle = Color(0xFFDED9C7);
-const Color _kRowLabel = Color(0xFF1F1F1F);
+const double _kRowHeight = 60;
+const double _kRowGap = 8;
+const double _kRowRadius = 12;
+const double _kRowPaddingH = 20;
+const double _kFlagSize = 33;
+const double _kFlagGap = 14;
+const double _kLabelSize = 16;
+const double _kIdleOpacity = 0.85;
 
 /// Opens the landscape "Select language" card centred over the current
-/// screen, dimming it behind a 50%-black scrim (`rgba(0,0,0,0.5)` in Figma).
+/// screen, behind a 50%-black scrim.
 ///
-/// Writes the choice and closes itself, same contract as the portrait
-/// `openKioskLanguageSheet` it mirrors.
+/// Tapping a row switches the whole app and closes the pop-up. The close
+/// button, the scrim and back all close it with the language unchanged.
 Future<void> showLandscapeLanguageSheet(
   BuildContext context, {
   required double s,
 }) {
-  return showDialog<void>(
-    context: context,
-    barrierColor: Colors.black.withValues(alpha: 0.5),
+  return showLandscapePopup<void>(
+    context,
+    label: 'Select language',
     builder: (context) => _LandscapeLanguageSheet(s: s),
   );
 }
@@ -81,11 +72,18 @@ class _LandscapeLanguageSheetState extends State<_LandscapeLanguageSheet> {
     // One tap only: the menu prefetch below is awaited, and a second tap
     // mid-flight would race two locales into the cache.
     if (_saving) return;
-    setState(() => _saving = true);
 
     final navigator = Navigator.of(context);
     final localization =
         Provider.of<LocalizationProvider>(context, listen: false);
+
+    // Re-picking the language already in use is just "close".
+    if (language.languageCode == localization.locale.languageCode) {
+      navigator.pop();
+      return;
+    }
+
+    setState(() => _saving = true);
     final category = Provider.of<CategoryProvider>(context, listen: false);
     final Locale locale = Locale(language.languageCode!, language.countryCode);
 
@@ -95,7 +93,9 @@ class _LandscapeLanguageSheetState extends State<_LandscapeLanguageSheet> {
       force: true,
     );
 
-    if (navigator.mounted) navigator.pop();
+    // `mounted` (this pop-up's own state), not `navigator.mounted`: popping
+    // after the pop-up is already gone would pop the menu underneath it.
+    if (mounted) navigator.pop();
   }
 
   @override
@@ -103,16 +103,16 @@ class _LandscapeLanguageSheetState extends State<_LandscapeLanguageSheet> {
     final String current =
         Provider.of<LocalizationProvider>(context).locale.languageCode;
 
-    return Center(
-      child: GestureDetector(
-        onTap: () {}, // absorb taps inside the card
-        child: LandscapeLanguageCard(
-          s: widget.s,
-          current: current,
-          saving: _saving,
-          onSelect: _select,
-          onClose: () => Navigator.of(context).pop(),
-        ),
+    // While the switch is being applied the pop-up cannot be dismissed, so
+    // the pop above always closes this route and nothing else.
+    return PopScope(
+      canPop: !_saving,
+      child: LandscapeLanguageCard(
+        s: widget.s,
+        current: current,
+        saving: _saving,
+        onSelect: _select,
+        onClose: () => Navigator.of(context).maybePop(),
       ),
     );
   }
@@ -129,6 +129,9 @@ class LandscapeLanguageCard extends StatelessWidget {
   final ValueChanged<LanguageModel> onSelect;
   final VoidCallback? onClose;
 
+  /// Rows to show. Defaults to what this device offers.
+  final List<LanguageModel>? languages;
+
   const LandscapeLanguageCard({
     super.key,
     this.s = 1,
@@ -136,84 +139,42 @@ class LandscapeLanguageCard extends StatelessWidget {
     this.saving = false,
     required this.onSelect,
     this.onClose,
+    this.languages,
   });
+
+  static Key rowKey(String code) => ValueKey<String>('landscape-language-$code');
 
   @override
   Widget build(BuildContext context) {
-    final List<LanguageModel> languages = KioskLanguageOffering.forThisDevice();
+    final List<LanguageModel> rows =
+        languages ?? KioskLanguageOffering.forThisDevice();
 
-    return Material(
-      color: _kCardSurface,
-      borderRadius: BorderRadius.circular(_kCardRadius * s),
-      clipBehavior: Clip.antiAlias,
-      child: Container(
-        width: _kCardWidth * s,
-        padding: EdgeInsets.all(_kCardPadding * s),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(_kCardRadius * s),
-          border: Border.all(
-            color: _kCardInk,
-            width: (_kCardBorder * s).clamp(1.0, _kCardBorder),
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                KioskBackButton(
-                  s: KioskChrome.scaleOf(context),
-                  onTap: onClose ?? () {},
-                ),
-                Expanded(
-                  child: Text(
-                    kioskTranslate(
-                            context, 'select_language', 'Select language')
-                        .toUpperCase(),
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: loewExtraBold.copyWith(
-                      fontSize: _kTitleSize * s,
-                      height: 1.1,
-                      color: _kCardInk,
-                    ),
-                  ),
-                ),
-                // Mirrors the back button so the title centres on the card.
-                SizedBox(
-                    width: KioskBackButton.diameterFor(
-                        context, KioskChrome.scaleOf(context))),
-              ],
-            ),
-            SizedBox(height: _kCardGap * s),
-            Text(
-              kioskTranslate(context, 'choose_your_preferred_language',
-                  'Choose your preferred language'),
-              textAlign: TextAlign.center,
-              style: loewRegular.copyWith(
-                fontSize: _kSubtitleSize * s,
-                height: 1.3,
-                color: _kCardInk,
-              ),
-            ),
-            SizedBox(height: _kCardGap * s),
-            Column(
-              children: [
-                for (int i = 0; i < languages.length; i++) ...[
-                  if (i > 0) SizedBox(height: _kRowGap * s),
-                  _LanguageRow(
-                    s: s,
-                    language: languages[i],
-                    selected: languages[i].languageCode == current,
-                    enabled: !saving,
-                    onTap: () => onSelect(languages[i]),
-                  ),
-                ],
-              ],
+    return LandscapePopupCard(
+      s: s,
+      title: kioskTranslate(context, 'select_language', 'Select language'),
+      subtitle: kioskTranslate(
+        context,
+        'landscape_language_subtitle',
+        'Choose the language for the menu and checkout.',
+      ),
+      bodyTop: _kRowsTop,
+      bottomPadding: _kBottomPadding,
+      onClose: onClose ?? () {},
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (int i = 0; i < rows.length; i++) ...[
+            if (i > 0) SizedBox(height: _kRowGap * s),
+            _LanguageRow(
+              key: rowKey(rows[i].languageCode ?? '$i'),
+              s: s,
+              language: rows[i],
+              selected: rows[i].languageCode == current,
+              enabled: !saving,
+              onTap: () => onSelect(rows[i]),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -227,6 +188,7 @@ class _LanguageRow extends StatelessWidget {
   final VoidCallback onTap;
 
   const _LanguageRow({
+    super.key,
     required this.s,
     required this.language,
     required this.selected,
@@ -234,27 +196,42 @@ class _LanguageRow extends StatelessWidget {
     required this.onTap,
   });
 
+  /// Loew Bold, except CJK names: Loew has no such glyphs, so those use the
+  /// bundled Noto Sans (Medium per Figma; only Regular + Bold ship today, so
+  /// w500 resolves to Regular until a Medium file is added).
+  TextStyle _labelStyle() {
+    final String? cjk = CjkFonts.familyFor(language.languageCode);
+    final TextStyle base = cjk != null && CjkFonts.loaded.value.contains(cjk)
+        ? TextStyle(fontFamily: cjk, fontWeight: FontWeight.w500)
+        : loewBold;
+    return base.copyWith(
+      fontSize: _kLabelSize * s,
+      height: 1.2,
+      color: LandscapePopupSpec.ink,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final double flag = _kFlagSize * s;
 
-    // Figma dims the whole unselected row to 85% opacity (not just the flag),
-    // and swaps the border/weight and label weight for the selected row.
+    // Unselected rows dim as a whole (flag, label and border) to 85%.
     return Opacity(
-      opacity: selected ? 1 : 0.85,
-      child: KioskTap(
+      opacity: selected ? 1 : _kIdleOpacity,
+      child: LandscapePressable(
         onTap: enabled ? onTap : null,
+        semanticLabel: language.languageName,
         child: Container(
           height: _kRowHeight * s,
           padding: EdgeInsets.symmetric(horizontal: _kRowPaddingH * s),
           decoration: BoxDecoration(
-            color: _kRowSurface,
+            color: Colors.white,
             borderRadius: BorderRadius.circular(_kRowRadius * s),
             border: Border.all(
-              color: selected ? Colors.black : _kRowBorderIdle,
-              width: selected
-                  ? (1.81 * s).clamp(1.0, 1.81)
-                  : (1.08 * s).clamp(1.0, 1.08),
+              color: selected
+                  ? LandscapePopupSpec.ink
+                  : LandscapePopupSpec.borderSoft,
+              width: selected ? (2 * s).clamp(1.5, 3.0) : (1 * s).clamp(1.0, 2.0),
             ),
           ),
           child: Row(
@@ -268,17 +245,13 @@ class _LanguageRow extends StatelessWidget {
                   filterQuality: FilterQuality.high,
                 ),
               ),
-              SizedBox(width: _kRowGap * s),
+              SizedBox(width: _kFlagGap * s),
               Expanded(
                 child: Text(
                   language.languageName ?? '',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: (selected ? loewExtraBold : loewBold).copyWith(
-                    fontSize: _kLabelSize * s,
-                    height: 1.1,
-                    color: _kRowLabel,
-                  ),
+                  style: _labelStyle(),
                 ),
               ),
             ],

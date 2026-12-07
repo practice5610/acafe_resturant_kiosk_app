@@ -187,6 +187,16 @@ class Product {
     return [];
   }
 
+  /// [AddOnGroup.showsStepper] for the group that owns [addon].
+  bool addOnShowsStepper(AddOns addon) {
+    for (final AddOnGroup group in effectiveAddOnGroups) {
+      for (final AddOns member in group.addons) {
+        if (member.id == addon.id) return group.showsStepper(member);
+      }
+    }
+    return !addon.isDefault && (addon.allowQuantity ?? true);
+  }
+
   int? indexOfAddOn(int? id) {
     if (id == null || _addOns == null) {
       return null;
@@ -624,10 +634,11 @@ class AddOns {
   double? _tax; // percentage
   String? _image;
   bool _isDefault = false;
+  bool? _allowQuantity;
   List<ProductTag> _allergens = const [];
 
   AddOns({int? id, String? name, double? price, String? createdAt, String? updatedAt, double? tax, String? image,
-        bool isDefault = false, List<ProductTag> allergens = const []}) {
+        bool isDefault = false, List<ProductTag> allergens = const [], bool? allowQuantity}) {
     _allergens = allergens;
     _id = id;
     _name = name;
@@ -636,6 +647,7 @@ class AddOns {
     _updatedAt = updatedAt;
     _tax = tax;
     _image = image;
+    _allowQuantity = allowQuantity;
     _isDefault = isDefault;
   }
 
@@ -651,6 +663,10 @@ class AddOns {
   /// Comes with the product: auto-selected the moment the customize sheet
   /// opens, never chargeable, and the customer cannot turn it off.
   bool get isDefault => _isDefault;
+
+  /// Admin's "Allow quantity" choice. Null when the API did not send one, and
+  /// the group's selection type decides — see [AddOnGroup.showsStepper].
+  bool? get allowQuantity => _allowQuantity;
 
   List<ProductTag> get allergens => _allergens;
 
@@ -670,6 +686,9 @@ class AddOns {
     // The API casts this to a real bool, but older payloads (and the local
     // toJson round-trip below) can carry 1 / "1" — accept all three.
     _isDefault = json['is_default'] == true || '${json['is_default']}' == '1';
+    _allowQuantity = json['allow_quantity'] == null
+        ? null
+        : json['allow_quantity'] == true || '${json['allow_quantity']}' == '1';
     _allergens = _readAllergens(json['allergens']);
   }
 
@@ -683,6 +702,7 @@ class AddOns {
     data['tax'] = _tax;
     data['image'] = _image;
     data['is_default'] = _isDefault;
+    if (_allowQuantity != null) data['allow_quantity'] = _allowQuantity;
     if (_allergens.isNotEmpty) {
       data['allergens'] = _allergens.map((t) => t.toJson()).toList();
     }
@@ -714,6 +734,12 @@ class AddOnGroup {
   });
 
   bool get isSingle => selectionType == 'single';
+
+  /// Whether a selected [addon] gets a plus/minus stepper. A default never
+  /// does; otherwise the admin's flag wins, and without one only
+  /// multiple-choice groups have it.
+  bool showsStepper(AddOns addon) =>
+      !addon.isDefault && (addon.allowQuantity ?? !isSingle);
 
   AddOnGroup.fromJson(Map<String, dynamic> json)
       : id = json['id'],

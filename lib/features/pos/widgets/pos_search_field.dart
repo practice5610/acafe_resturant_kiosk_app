@@ -1,3 +1,4 @@
+import 'package:acafe_customer/helper/search_input.dart';
 import 'package:acafe_customer/features/pos/domain/pos_home_spec.dart';
 import 'package:acafe_customer/features/pos/domain/pos_orders_spec.dart';
 import 'package:acafe_customer/features/pos/domain/pos_settings_spec.dart';
@@ -175,6 +176,7 @@ class PosSearchField extends StatelessWidget {
       child: TextField(
         controller: controller,
         onChanged: onChanged,
+        inputFormatters: searchInputFormatters,
         cursorColor: PosHomeSpec.ink,
         textAlignVertical: TextAlignVertical.center,
         style: textStyle,

@@ -1,3 +1,4 @@
+import 'package:acafe_customer/helper/search_input.dart';
 import 'package:country_code_picker/country_code_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:acafe_customer/common/widgets/code_picker_widget.dart';
@@ -44,6 +45,9 @@ class CustomTextFieldWidget extends StatefulWidget {
   final bool isRequired;
   final double? borderWidth;
 
+  /// Product search field: applies [searchInputFormatters].
+  final bool isProductSearch;
+
   final String? countryDialCode;
   final Function(CountryCode countryCode)? onCountryChanged;
 
@@ -84,6 +88,7 @@ class CustomTextFieldWidget extends StatefulWidget {
     this.countryDialCode,
     this.label,
     this.isRequired = false, this.borderWidth,
+    this.isProductSearch = false,
   });
 
   @override
@@ -112,7 +117,8 @@ class _CustomTextFieldWidgetState extends State<CustomTextFieldWidget> {
       autofocus: false,
       //onChanged: widget.isSearch ? widget.languageProvider.searchLanguage : null,
       obscureText: widget.isPassword ? _obscureText : false,
-      inputFormatters: widget.inputType == TextInputType.phone ? <TextInputFormatter>[FilteringTextInputFormatter.allow(RegExp('[0-9+]'))] : null,
+      inputFormatters: widget.isProductSearch ? searchInputFormatters
+          : widget.inputType == TextInputType.phone ? <TextInputFormatter>[FilteringTextInputFormatter.allow(RegExp('[0-9+]'))] : null,
       decoration: widget.inputDecoration ?? InputDecoration(
         errorStyle: rubikRegular.copyWith(color: Theme.of(context).colorScheme.error, fontSize: Dimensions.fontSizeSmall),
         focusedBorder: getBorder(widget.radius ?? Dimensions.radiusDefault),

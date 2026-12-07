@@ -340,10 +340,11 @@ class _KioskProductCustomizeStepScreenState
       }
       return;
     }
-    KioskNavigationHelper.popOrNavigate(
+    KioskDiscardGuard.close(
+ context, () => KioskNavigationHelper.popOrNavigate(
       context,
       fallback: RouterHelper.getKioskMenuRoute,
-    );
+    ));
   }
 
   @override
@@ -1071,10 +1072,11 @@ class _StepActionBar extends StatelessWidget {
           filled: false,
           label: getTranslated('cancel_item', context)?.toUpperCase() ??
               'CANCEL ITEM',
-          onTap: () => KioskNavigationHelper.popOrNavigate(
+          onTap: () => KioskDiscardGuard.close(
+ context, () => KioskNavigationHelper.popOrNavigate(
             context,
             fallback: RouterHelper.getKioskMenuRoute,
-          ),
+          )),
         ),
         KioskBarAction(
           filled: true,
@@ -1176,6 +1178,7 @@ class _YourChoicesRow extends StatelessWidget {
   /// Replaces what the "+N" tile opens. Null keeps [_showAllChoices].
   final VoidCallback? onOverflow;
   const _YourChoicesRow({
+    super.key,
     required this.s,
     required this.steps,
     required this.currentStep,

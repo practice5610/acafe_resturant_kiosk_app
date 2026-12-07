@@ -16,6 +16,7 @@ import 'package:acafe_customer/utill/styles.dart';
 const Color _kPopularGreen = Color(0xFF357937);
 const Color _kSpecialRed = Color(0xFF59030E);
 const Color _kOutOfStockGrey = Color(0xFF808080);
+const Color _kOutOfStockBadge = Color(0xFF595959);
 const Color _kInk = Color(0xFF111111);
 const Color _kDescInk = Color(0xFF8E8E8E);
 const Color _kPriceInk = Color(0xFF333333);
@@ -184,13 +185,7 @@ class LandscapeProductCard extends StatelessWidget {
             fit: StackFit.passthrough,
             children: [
               body,
-              if (outOfStock)
-                Positioned(
-                  left: 10 * cs,
-                  top: 10 * cs,
-                  child: _OutOfStockBadge(cs: cs),
-                )
-              else if (badgeTag != null)
+              if (!outOfStock && badgeTag != null)
                 Positioned(
                   left: 10 * cs,
                   top: 10 * cs,
@@ -207,7 +202,19 @@ class LandscapeProductCard extends StatelessWidget {
       ),
     );
 
-    return outOfStock ? Opacity(opacity: 0.45, child: card) : card;
+    if (!outOfStock) return card;
+    // The badge sits above the dimmed card, at full strength (Figma 2780:387).
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Opacity(opacity: 0.45, child: card),
+        Positioned(
+          left: 10 * cs,
+          top: 10 * cs,
+          child: IgnorePointer(child: _OutOfStockBadge(cs: cs)),
+        ),
+      ],
+    );
   }
 }
 
@@ -260,8 +267,8 @@ class _AllergenDot extends StatelessWidget {
   }
 }
 
-/// "OUT OF STOCK" pill replacing the merchandising badge. Figma values: fill
-/// #808080, ~154.96 x 30.99, fully rounded, Loew Medium 16.043 white.
+/// "OUT OF STOCK" pill replacing the merchandising badge — Figma 2780:387:
+/// fill #595959, fully rounded, Loew ExtraBold white.
 class _OutOfStockBadge extends StatelessWidget {
   final double cs;
   const _OutOfStockBadge({required this.cs});
@@ -273,19 +280,24 @@ class _OutOfStockBadge extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: 10 * cs),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: _kOutOfStockGrey,
+        color: _kOutOfStockBadge,
         borderRadius: BorderRadius.circular(500 * cs),
       ),
       child: Text(
         kioskTranslate(context, 'landscape_out_of_stock', 'OUT OF STOCK')
             .toUpperCase(),
-        style: loewMedium.copyWith(
-            fontSize: 11 * cs, height: 1.0, color: Colors.white),
+        style: loewExtraBold.copyWith(
+            fontSize: 11 * cs,
+            height: 1.0,
+            letterSpacing: 0,
+            color: Colors.white),
       ),
     );
   }
 }
 
+/// Merchandising badge — Figma 2780:343: nearly square corners (3.48 at a
+/// 13.05 font), Loew ExtraBold.
 class _Badge extends StatelessWidget {
   final ProductTag tag;
   final double cs;
@@ -318,12 +330,15 @@ class _Badge extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: 10 * cs, vertical: 5.5 * cs),
       decoration: BoxDecoration(
         color: _color,
-        borderRadius: BorderRadius.circular(500 * cs),
+        borderRadius: BorderRadius.circular(2.93 * cs),
       ),
       child: Text(
         _label.toUpperCase(),
-        style: loewMedium.copyWith(
-            fontSize: 11 * cs, height: 1.0, color: Colors.white),
+        style: loewExtraBold.copyWith(
+            fontSize: 11 * cs,
+            height: 1.0,
+            letterSpacing: 0,
+            color: Colors.white),
       ),
     );
   }

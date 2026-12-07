@@ -4,10 +4,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:acafe_customer/common/responsive/kiosk_layout.dart';
-import 'package:acafe_customer/common/responsive/kiosk_responsive.dart';
 import 'package:acafe_customer/common/widgets/custom_image_widget.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_navigation_helper.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_translate.dart';
+import 'package:acafe_customer/features/kiosk/widgets/kiosk_trimmed_image.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_ui.dart';
 import 'package:acafe_customer/helper/router_helper.dart';
 import 'package:acafe_customer/utill/images.dart';
@@ -42,8 +42,39 @@ const Duration _kEnterDuration = Duration(milliseconds: 1150);
 /// Hold after the entrance finishes, before returning to the menu.
 const Duration _kHold = Duration(milliseconds: 1050);
 
-/// Cream page, matching every other kiosk surface.
-const Color _kSubtitleColor = Color(0xFF6B6656);
+const Color _kLogoColor = Color(0xFF231F20);
+const Color _kSubtitleColor = Color(0xFF6B6659);
+const Color _kShadowColor = Color(0x40C7BFA4);
+
+// Figma frames 2670:3278 / 2670:3253, in artboard px (multiply by the scale).
+const Size _kFrame = Size(2572, 4530);
+const double _kLogoTop = 136;
+// Figma puts the content at 1398. It sits 10% of the frame height higher on
+// request, so the logo keeps its place and everything under it moves up.
+const double _kContentTop = 1398 - 4530 * 0.10;
+const double _kContentWidth = 1400;
+const Size _kLogo = Size(680.8, 178.5);
+const Size _kStage = Size(700, 900);
+
+/// Where the visible (trimmed) product pixels are contained, relative to the
+/// stage. Wider than the stage on purpose: a food tray spills out both sides.
+const Rect _kPhotoArea = Rect.fromLTWH(-277.5, 140, 1255, 756);
+const Rect _kShadow = Rect.fromLTWH(50, 820, 600, 120);
+const double _kShadowBlur = 30;
+const double _kShimmerRadius = 35;
+
+/// Centre of the success tick within the stage, and its diameter.
+const Offset _kTickCentre = Offset(620, 780);
+const double _kTickSize = 120;
+
+/// The tick occupies 32.2% of the gif's 500x500 canvas (the rest is the
+/// confetti burst), so the gif's box is sized up from the tick.
+const double _kTickFraction = 0.322;
+
+/// Landscape only (Figma has no landscape frame): how the free space is shared
+/// above and below the content block.
+const int _kSpaceAbove = 1084;
+const int _kSpaceBelow = 1670;
 
 /// Full-screen "Item added to cart!" confirmation.
 ///
@@ -165,28 +196,33 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
           onTap: _leave,
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final double s = KioskLayout.scaleOf(context, constraints);
-              // One scale for the hero box so the 453×731 artboard aspect is
-              // preserved. Independent clamps on width and height used to
-              // squash the photo on short viewports (0.62 design → 0.88 clamp).
-              final double heroFit = math.min(
-                _fit(453 * s, constraints.maxHeight * 0.30) / (453 * s),
-                _fit(731 * s, constraints.maxHeight * 0.34) / (731 * s),
-              );
-              final double heroWidth = 453 * s * heroFit;
-              final double heroHeight = 731 * s * heroFit;
-              // The tick occupies 32.2% of the gif's 500x500 canvas (the rest is
-              // the confetti burst, which reaches ~83% at its peak). The design
-              // wants a tick about a quarter of the photo's width, so the BOX is
-              // sized from that: 0.75 * 0.322 = 24% of the photo.
-              final double markBox = heroWidth * 0.75;
+              final bool portrait =
+                  constraints.maxHeight >= constraints.maxWidth;
+              // Portrait is the Figma frame scaled as one piece to fit the
+              // window, never above its own size. Deliberately without the
+              // shared kiosk minimum, which enlarges everything on windows
+              // narrower than 617. Landscape keeps the shared kiosk scale.
+              final double s = portrait
+                  ? math.min(
+                      1,
+                      math.min(constraints.maxWidth / _kFrame.width,
+                          constraints.maxHeight / _kFrame.height))
+                  : KioskLayout.scaleOf(context, constraints);
+              // In landscape the stage also shrinks as one piece on short
+              // viewports, so photo, shadow and tick keep their positions.
+              final double stageHeight = _kStage.height * s;
+              final double u = portrait
+                  ? s
+                  : s *
+                      (_fit(stageHeight, constraints.maxHeight * 0.45) /
+                          stageHeight);
 
-              return KioskCenteredContent(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 86 * s),
+              return Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: _kContentWidth * s),
                   child: Column(
                     children: [
-                      SizedBox(height: (90 * s).clamp(20.0, 90.0)),
+                      SizedBox(height: _kLogoTop * s),
                       _reveal(
                         begin: 0.0,
                         end: 0.30,
@@ -194,16 +230,22 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
                         rise: 20,
                         child: SvgPicture.asset(
                           Images.kioskLogoWhiteSvg,
-                          width: _fit(560 * s, constraints.maxWidth * 0.42),
+                          width: _kLogo.width * s,
+                          height: _kLogo.height * s,
                           fit: BoxFit.contain,
                           // Artwork ships white; the kiosk uses it on cream.
                           colorFilter: const ColorFilter.mode(
-                            Colors.black,
+                            _kLogoColor,
                             BlendMode.srcIn,
                           ),
                         ),
                       ),
-                      const Spacer(flex: 3),
+                      if (portrait)
+                        SizedBox(
+                            height:
+                                (_kContentTop - _kLogoTop - _kLogo.height) * s)
+                      else
+                        const Spacer(flex: _kSpaceAbove),
                       _reveal(
                         begin: 0.08,
                         end: 0.52,
@@ -214,14 +256,12 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
                           scale: 0.90 + (0.10 * t),
                           child: _HeroWithMark(
                             image: widget.heroImage,
-                            width: heroWidth,
-                            height: heroHeight,
-                            markBox: markBox,
+                            u: u,
                             controller: _controller,
                           ),
                         ),
                       ),
-                      SizedBox(height: (56 * s).clamp(16.0, 56.0)),
+                      SizedBox(height: 80 * s),
                       _reveal(
                         begin: 0.42,
                         end: 0.72,
@@ -231,13 +271,14 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
                               'Item added to cart!'),
                           textAlign: TextAlign.center,
                           style: loewExtraBold.copyWith(
-                            fontSize: (88 * s).clamp(20.0, 88.0),
-                            height: 1.05,
+                            fontSize: 96 * s,
+                            height: 1.1,
+                            letterSpacing: 0,
                             color: Colors.black,
                           ),
                         ),
                       ),
-                      SizedBox(height: (18 * s).clamp(6.0, 18.0)),
+                      SizedBox(height: 24 * s),
                       _reveal(
                         begin: 0.52,
                         end: 0.82,
@@ -246,14 +287,15 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
                           kioskTranslate(context, 'your_total_has_been_updated',
                               'Your total has been updated'),
                           textAlign: TextAlign.center,
-                          style: swiss721Light.copyWith(
-                            fontSize: (41 * s).clamp(11.0, 41.0),
-                            height: 1.2,
+                          style: loewMedium.copyWith(
+                            fontSize: 48 * s,
+                            height: 58 / 48,
+                            letterSpacing: 0,
                             color: _kSubtitleColor,
                           ),
                         ),
                       ),
-                      SizedBox(height: (60 * s).clamp(18.0, 60.0)),
+                      SizedBox(height: 80 * s),
                       _reveal(
                         begin: 0.62,
                         end: 1.0,
@@ -261,18 +303,23 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
                         rise: 30,
                         builder: (t) => Transform.scale(
                           scale: 0.94 + (0.06 * t),
-                          child: Text(
-                            widget.totalLabel,
-                            textAlign: TextAlign.center,
-                            style: loewExtraBold.copyWith(
-                              fontSize: (129 * s).clamp(26.0, 129.0),
-                              height: 1.0,
-                              color: Colors.black,
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 80 * s, vertical: 30 * s),
+                            child: Text(
+                              _spacedPrice(widget.totalLabel),
+                              textAlign: TextAlign.center,
+                              style: loewExtraBold.copyWith(
+                                fontSize: 128 * s,
+                                height: 154 / 128,
+                                letterSpacing: 0,
+                                color: Colors.black,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                      const Spacer(flex: 4),
+                      const Spacer(flex: _kSpaceBelow),
                     ],
                   ),
                 ),
@@ -285,104 +332,131 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
   }
 }
 
+/// The design sets the currency symbol apart from the amount ("€ 12.75"). Adds
+/// a non-breaking space where the formatted total has none, whichever side the
+/// configured symbol is on. Display only.
+String _spacedPrice(String label) => label
+    .replaceFirstMapped(
+        RegExp(r'^([^\d\s-]+)(?=\d)'), (m) => '${m[1]}\u00A0')
+    .replaceFirstMapped(
+        RegExp(r'(\d)([^\d\s.,]+)$'), (m) => '${m[1]}\u00A0${m[2]}');
+
 /// Never larger than the artboard value, never larger than the room available.
 double _fit(double designed, double available) =>
     designed < available ? designed : available;
 
-/// Product photo with the animated success mark sitting on its lower-right,
-/// exactly where the design puts the tick.
+/// Product photo on its soft shadow, with the animated success mark on the
+/// stage's lower-right, exactly where the design puts the tick.
 class _HeroWithMark extends StatelessWidget {
   final String image;
-  final double width;
-  final double height;
-  final double markBox;
+
+  /// Artboard px -> logical px for everything on the stage.
+  final double u;
   final AnimationController controller;
 
   const _HeroWithMark({
     required this.image,
-    required this.width,
-    required this.height,
-    required this.markBox,
+    required this.u,
     required this.controller,
   });
 
+  Rect _scaled(Rect r) =>
+      Rect.fromLTWH(r.left * u, r.top * u, r.width * u, r.height * u);
+
   @override
   Widget build(BuildContext context) {
+    final double markBox = _kTickSize / _kTickFraction * u;
+    // Held back until the photo has finished arriving, so the tick reads as a
+    // response to the item rather than racing it.
+    final Widget mark = AnimatedBuilder(
+      animation: controller,
+      builder: (context, child) {
+        final bool started = controller.value >= 0.30;
+        return Opacity(opacity: started ? 1 : 0, child: child);
+      },
+      child: SizedBox(
+        width: markBox,
+        height: markBox,
+        child: Image.asset(
+          Images.confirmedDeliveryAnimation,
+          fit: BoxFit.contain,
+          // No cacheWidth: this is a 240-frame animation, and forcing a
+          // resample would run on every frame. Native 500x500 decodes one
+          // frame at a time and downscales on the GPU instead.
+          filterQuality: FilterQuality.medium,
+        ),
+      ),
+    );
+
     // Picture-less device: drop the product photo but keep the confirmation
     // mark -- it is the point of this screen, not product imagery. The mark
-    // centres in the (now photo-less) hero box.
+    // centres in the (now photo-less) stage.
     final bool showImages = CustomImageWidget.showProductImages;
-    if (!showImages) {
-      return SizedBox(
-        width: width,
-        height: height,
-        child: Center(
-          child: AnimatedBuilder(
-            animation: controller,
-            builder: (context, child) {
-              final bool started = controller.value >= 0.30;
-              return Opacity(opacity: started ? 1 : 0, child: child);
-            },
-            child: SizedBox(
-              width: markBox,
-              height: markBox,
-              child: Image.asset(
-                Images.confirmedDeliveryAnimation,
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.medium,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
+
     return SizedBox(
-      width: width,
-      height: height,
+      width: _kStage.width * u,
+      height: _kStage.height * u,
       child: Stack(
-        // The confetti burst overflows the photo's box on purpose.
+        // The photo and the confetti burst overflow the stage on purpose.
         clipBehavior: Clip.none,
         alignment: Alignment.center,
         children: [
-          Positioned.fill(
-            child: CustomImageWidget(
-              key: ValueKey(image),
-              placeholder: Images.placeholderImage,
-              image: image,
-              fit: BoxFit.contain,
+          if (!showImages)
+            mark
+          else ...[
+            Positioned.fromRect(
+              rect: _scaled(_kShadow),
+              child: CustomPaint(painter: _ShadowPainter(_kShadowBlur * u)),
             ),
-          ),
-          // Held back until the photo has finished arriving, so the tick reads
-          // as a response to the item rather than racing it.
-          // Offsets are measured to the TICK, not to the box: the tick sits at
-          // the box's centre, so these place its centre just inside the photo's
-          // lower-right corner, matching the design. The confetti is free to
-          // overflow (Clip.none above) rather than being boxed in.
-          Positioned(
-            right: -markBox * 0.37,
-            bottom: -height * 0.06,
-            child: AnimatedBuilder(
-              animation: controller,
-              builder: (context, child) {
-                final bool started = controller.value >= 0.30;
-                return Opacity(opacity: started ? 1 : 0, child: child);
-              },
-              child: SizedBox(
-                width: markBox,
-                height: markBox,
-                child: Image.asset(
-                  Images.confirmedDeliveryAnimation,
-                  fit: BoxFit.contain,
-                  // No cacheWidth: this is a 240-frame animation, and forcing a
-                  // resample would run on every frame. Native 500x500 decodes
-                  // one frame at a time and downscales on the GPU instead.
-                  filterQuality: FilterQuality.medium,
+            Positioned.fromRect(
+              rect: _scaled(_kPhotoArea),
+              child: KioskTrimmedImage(
+                key: ValueKey(image),
+                image: image,
+                filterQuality: FilterQuality.high,
+                loading: const SizedBox.shrink(),
+                reveal: const Duration(milliseconds: 260),
+                // Skeleton over the part of the photo area inside the stage.
+                pending: Center(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(_kShimmerRadius * u),
+                    child: CustomImageWidget.shimmerBox(
+                      width: _kStage.width * u,
+                      height: _kPhotoArea.height * u,
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
+            // Positioned by the TICK, which sits at the gif box's centre.
+            Positioned(
+              left: _kTickCentre.dx * u - markBox / 2,
+              top: _kTickCentre.dy * u - markBox / 2,
+              child: mark,
+            ),
+          ],
         ],
       ),
     );
   }
+}
+
+/// The blurred ellipse the product rests on.
+class _ShadowPainter extends CustomPainter {
+  final double blur;
+
+  const _ShadowPainter(this.blur);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawOval(
+      Offset.zero & size,
+      Paint()
+        ..color = _kShadowColor
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, blur),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ShadowPainter old) => old.blur != blur;
 }

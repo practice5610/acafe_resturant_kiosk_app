@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:acafe_customer/helper/search_input.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_navigation_helper.dart';
 
 /// Shared helpers for kiosk search navigation and query parsing.
@@ -27,7 +28,7 @@ class SearchFlowHelper {
 
   /// Normalise route slug back to a human-readable query.
   static String queryFromRouteSlug(String? slug) =>
-      (slug ?? '').replaceAll('-', ' ').trim();
+      sanitizeSearchQuery((slug ?? '').replaceAll('-', ' '));
 
   static bool hasActiveFilters({
     required int? selectedSortByIndex,

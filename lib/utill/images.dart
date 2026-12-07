@@ -186,6 +186,21 @@ class Images {
   static const String allergenSoybeansSvg = 'assets/svg/allergen_soybeans.svg';
   static const String allergenCheckSvg = 'assets/svg/allergen_check.svg';
   static const String allergenBackSvg = 'assets/svg/allergen_back.svg';
+
+  // Landscape "Filter by allergen" pop-up (Figma POS 2780:5413): its own
+  // glyph set, drawn at the size each sits in its 30.3 circle.
+  static const String landscapeAllergenEggSvg =
+      'assets/svg/landscape_allergen_egg.svg';
+  static const String landscapeAllergenGlutenSvg =
+      'assets/svg/landscape_allergen_gluten.svg';
+  static const String landscapeAllergenMilkSvg =
+      'assets/svg/landscape_allergen_milk.svg';
+  static const String landscapeAllergenNutsSvg =
+      'assets/svg/landscape_allergen_nuts.svg';
+  static const String landscapeAllergenSoySvg =
+      'assets/svg/landscape_allergen_soy.svg';
+  static const String landscapeChipRemoveSvg =
+      'assets/svg/landscape_chip_remove.svg';
   static const String stepMilksSvg = 'assets/svg/step_milks.svg';
   static const String stepCupSvg = 'assets/svg/step_cup.svg';
   static const String kioskDownArrow = 'assets/image/kiosk_down_arrow.gif';

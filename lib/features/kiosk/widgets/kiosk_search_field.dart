@@ -1,3 +1,4 @@
+import 'package:acafe_customer/helper/search_input.dart';
 import 'package:flutter/material.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_ui.dart';
@@ -91,6 +92,7 @@ class KioskSearchField extends StatelessWidget {
                   controller: controller,
                   focusNode: focusNode,
                   keyboardType: keyboardType,
+                  inputFormatters: searchInputFormatters,
                   textInputAction: TextInputAction.search,
                   onSubmitted: (_) => focusNode.unfocus(),
                   cursorColor: KioskUI.dark,

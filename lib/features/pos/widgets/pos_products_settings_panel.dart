@@ -1,3 +1,4 @@
+import 'package:acafe_customer/helper/search_input.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
 import 'package:acafe_customer/features/kiosk/providers/kiosk_manager_provider.dart';
 import 'package:acafe_customer/features/pos/domain/pos_products_settings_spec.dart';
@@ -118,7 +119,7 @@ class _PosProductsSettingsPanelState extends State<PosProductsSettingsPanel> {
                 query: _search.text.trim(),
                 emptyMessage: 'No products in this branch catalogue yet.',
                 noMatchMessage: (String query) =>
-                    'Nothing matches \u201C$query\u201D.',
+                    'Nothing matches \u201C${echoSearchTerm(query)}\u201D.',
                 rowBuilder: (context, id, showDivider) => _ProductRow(
                   key: ValueKey<int>(id),
                   productId: id,

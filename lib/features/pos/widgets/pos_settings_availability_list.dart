@@ -81,6 +81,9 @@ class PosSettingsAvailabilityCard extends StatelessWidget {
           child: Text(
             query.isEmpty ? emptyMessage : noMatchMessage(query),
             textAlign: TextAlign.center,
+            // The no-match line repeats the term: one line, never wrapped.
+            maxLines: query.isEmpty ? null : 1,
+            overflow: query.isEmpty ? null : TextOverflow.ellipsis,
             style: loewRegular.copyWith(
               fontSize: PosSettingsSpec.subtitleSize,
               color: TextTones.hint,

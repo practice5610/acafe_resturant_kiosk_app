@@ -1,3 +1,4 @@
+import 'package:acafe_customer/helper/search_input.dart';
 import 'package:flutter/material.dart';
 import 'package:acafe_customer/common/responsive/kiosk_layout.dart';
 import 'package:acafe_customer/common/responsive/kiosk_responsive.dart';
@@ -186,7 +187,7 @@ class _KioskManagerStockScreenState extends State<KioskManagerStockScreen> {
                               provider.products.isEmpty
                                   ? 'No products found'
                                   : _query.isNotEmpty
-                                      ? 'Nothing matches “${_searchController.text.trim()}”'
+                                      ? 'Nothing matches “${echoSearchTerm(_searchController.text)}”'
                                       : 'No products in this filter',
                               textAlign: TextAlign.center,
                               style: loewMedium.copyWith(

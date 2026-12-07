@@ -476,7 +476,7 @@ void main() {
 
     test('selected multi add-ons show an in-card quantity stepper', () {
       expect(source, contains('class _CardQtyStepper'));
-      expect(source, contains('showQuantity: selected && !group.isSingle'));
+      expect(source, contains('showQuantity: selected && group.showsStepper(addon)'));
       expect(source, contains('setAddOnQuantity('));
     });
 

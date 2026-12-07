@@ -194,7 +194,7 @@ class _KioskDealDetailScreenState extends State<KioskDealDetailScreen> {
       components: _slots.cast<CartModel>(),
     );
     final cartProvider = Provider.of<CartProvider>(context, listen: false);
-    cartProvider.addToCart(line, widget.cartIndex);
+    cartProvider.addToCart(line, widget.cartIndex, showMessage: false);
     final splash = Provider.of<SplashProvider>(context, listen: false);
     Navigator.of(context).pushReplacement(
       KioskAddedToCartScreen.route(

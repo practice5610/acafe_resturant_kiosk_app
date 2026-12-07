@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:acafe_customer/helper/search_input.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:acafe_customer/common/responsive/kiosk_layout.dart';
@@ -143,7 +144,7 @@ class _KioskManagerTransactionsScreenState
                               child: Text(
                                 _query.isEmpty
                                     ? 'No orders yet today'
-                                    : 'No order today matches \u201C$_query\u201D',
+                                    : 'No order today matches \u201C${echoSearchTerm(_query)}\u201D',
                                 textAlign: TextAlign.center,
                                 style: loewMedium.copyWith(fontSize: 44 * s),
                               ),

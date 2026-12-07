@@ -1,3 +1,4 @@
+import 'package:acafe_customer/helper/search_input.dart';
 import 'package:flutter/material.dart';
 import 'package:acafe_customer/common/enums/data_source_enum.dart';
 import 'package:acafe_customer/common/models/api_response_model.dart';
@@ -156,6 +157,7 @@ class SearchProvider extends DataSyncProvider {
     bool isUpdate = true,
     String? productType,
   }) async {
+    name = sanitizeSearchQuery(name);
     _searchText = name;
     _isLoading = true;
 
@@ -215,6 +217,8 @@ class SearchProvider extends DataSyncProvider {
   void _addLocalSearchToMap()=> _historyMap.addEntries(_historyList.map((item) => MapEntry(item, item)));
 
   void saveSearchAddress(String searchAddress) async {
+    searchAddress = sanitizeSearchQuery(searchAddress);
+    if (searchAddress.isEmpty) return;
     if (!_historyList.contains(searchAddress)) {
       _historyList.add(searchAddress);
       searchRepo!.saveSearchAddress(searchAddress);
@@ -267,6 +271,7 @@ class SearchProvider extends DataSyncProvider {
   }
 
   Future<void> onChangeAutoCompleteTag({String? searchText}) async {
+    searchText = sanitizeSearchQuery(searchText ?? '');
     _autoCompletedName = null;
     notifyListeners();
 
