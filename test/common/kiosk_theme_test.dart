@@ -44,4 +44,65 @@ void main() {
     expect(s.fontSize, 10);
     expect(s.color, Colors.red);
   });
+
+  test('customize and cart_success survive the round trip and change equality',
+      () {
+    const json = {
+      'screen': {'bg': '#112233'},
+      'customize': {
+        'steps': {'bg': '#AABBCC', 'text': '#000000'},
+        'option': {'bg': '#FFFFFF'},
+        'option_name': {'font': 'Inter', 'size': 12.5},
+      },
+      'cart_success': {
+        'total': {'size': 32.0, 'color': '#010203'}
+      },
+    };
+    final t = KioskTheme.fromJson(json);
+    expect(t.toJson(), json);
+    expect(KioskTheme.fromJson(t.toJson()), t);
+    expect(t, isNot(KioskTheme.fromJson({'screen': {'bg': '#112233'}})));
+    expect(t.isEmpty, isFalse);
+    expect(
+        KioskTheme.fromJson({'cart_success': {'total': {'size': 32}}}).isEmpty,
+        isFalse);
+    // Malformed groups are dropped, never thrown on.
+    expect(
+        KioskTheme.fromJson({
+          'customize': 'x',
+          'cart_success': {'title': {'size': 900, 'font': 'Rubik'}, 'screen': 3}
+        }).isEmpty,
+        isTrue);
+  });
+
+  test('added-to-cart logo stays readable on any saved background', () {
+    const builtIn = Color(0xFF231F20);
+    Color on(String bg) => KioskCartSuccessTheme.fromJson({
+          'screen': {'bg': bg}
+        }).logoColor(builtIn);
+
+    expect(KioskCartSuccessTheme.none.logoColor(builtIn), builtIn);
+    expect(on('#F9F1DF'), builtIn);
+    expect(on('#10302B'), Colors.white);
+    for (int g = 0; g < 256; g++) {
+      final String hex = g.toRadixString(16).padLeft(2, '0');
+      final double a = on('#$hex$hex$hex').computeLuminance() + 0.05;
+      final double b = Color.fromARGB(255, g, g, g).computeLuminance() + 0.05;
+      expect(a > b ? a / b : b / a, greaterThan(4), reason: hex);
+    }
+  });
+
+  // Saved by the first version of these screens; the rebuilt landscape has no
+  // such elements. The rest of the theme must survive.
+  test('removed panel and quantity keys are ignored', () {
+    expect(
+        KioskCustomizeTheme.fromJson({
+          'screen': {'bg': '#10302B'},
+          'panel': {'bg': '#FFFFFF'},
+          'quantity': {'bg': '#000000', 'text': '#FFFFFF'},
+        }).toJson(),
+        {
+          'screen': {'bg': '#10302B'},
+        });
+  });
 }

@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:acafe_customer/common/models/cart_model.dart';
+import 'package:acafe_customer/common/models/kiosk_theme.dart';
 import 'package:acafe_customer/common/models/product_model.dart';
 import 'package:acafe_customer/common/providers/product_provider.dart';
 import 'package:acafe_customer/common/responsive/kiosk_responsive.dart';
@@ -977,6 +978,7 @@ mixin _KioskCustomizeActions<T extends StatefulWidget> on State<T> {
     final splash = Provider.of<SplashProvider>(context, listen: false);
     Navigator.of(context).pushReplacement(
       KioskAddedToCartScreen.route(
+        theme: context.read<KioskAuthProvider>().portraitTheme.cartSuccess,
         heroImage: KioskProductImageHelper.heroImageUrl(
           product: product,
           productImageBaseUrl: splash.baseUrls?.productImageUrl,
