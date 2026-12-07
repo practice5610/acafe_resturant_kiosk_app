@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:acafe_customer/common/models/kiosk_theme.dart';
 import 'package:acafe_customer/common/responsive/kiosk_layout.dart';
 import 'package:acafe_customer/common/widgets/custom_image_widget.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_navigation_helper.dart';
@@ -86,15 +87,19 @@ class KioskAddedToCartScreen extends StatefulWidget {
 
   /// Already-formatted cart total AFTER this item was added.
   ///
-  /// Both values arrive resolved rather than being looked up here: this screen
+  /// The values arrive resolved rather than being looked up here: this screen
   /// only ever REPORTS what just happened, so it holds no provider dependency,
   /// cannot mutate cart state, and can be rendered in a widget test.
   final String totalLabel;
+
+  /// This kiosk's theme for the screen; the same one in both orientations.
+  final KioskCartSuccessTheme theme;
 
   const KioskAddedToCartScreen({
     super.key,
     required this.heroImage,
     required this.totalLabel,
+    this.theme = KioskCartSuccessTheme.none,
   });
 
   /// Route that replaces the customize screen, so the back stack stays
@@ -105,12 +110,13 @@ class KioskAddedToCartScreen extends StatefulWidget {
   static Route<void> route({
     required String heroImage,
     required String totalLabel,
+    KioskCartSuccessTheme theme = KioskCartSuccessTheme.none,
   }) {
     return PageRouteBuilder<void>(
       transitionDuration: const Duration(milliseconds: 260),
       reverseTransitionDuration: const Duration(milliseconds: 200),
-      pageBuilder: (_, __, ___) =>
-          KioskAddedToCartScreen(heroImage: heroImage, totalLabel: totalLabel),
+      pageBuilder: (_, __, ___) => KioskAddedToCartScreen(
+          heroImage: heroImage, totalLabel: totalLabel, theme: theme),
       transitionsBuilder: (_, animation, __, child) => FadeTransition(
         opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
         child: child,
@@ -186,9 +192,9 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
 
   @override
   Widget build(BuildContext context) {
+    final KioskCartSuccessTheme theme = widget.theme;
     return Scaffold(
-
-      backgroundColor: KioskUI.pageBg,
+      backgroundColor: theme.screenBg ?? KioskUI.pageBg,
       body: SafeArea(
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -266,34 +272,34 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
                         begin: 0.42,
                         end: 0.72,
                         s: s,
-                        child: Text(
+                        child: theme.title.block(Text(
                           kioskTranslate(context, 'item_added_to_cart',
                               'Item added to cart!'),
                           textAlign: TextAlign.center,
-                          style: loewExtraBold.copyWith(
+                          style: theme.title.over(loewExtraBold.copyWith(
                             fontSize: 96 * s,
                             height: 1.1,
                             letterSpacing: 0,
                             color: Colors.black,
-                          ),
-                        ),
+                          ), KioskCartSuccessTheme.titleSize),
+                        )),
                       ),
                       SizedBox(height: 24 * s),
                       _reveal(
                         begin: 0.52,
                         end: 0.82,
                         s: s,
-                        child: Text(
+                        child: theme.subtitle.block(Text(
                           kioskTranslate(context, 'your_total_has_been_updated',
                               'Your total has been updated'),
                           textAlign: TextAlign.center,
-                          style: loewMedium.copyWith(
+                          style: theme.subtitle.over(loewMedium.copyWith(
                             fontSize: 48 * s,
                             height: 58 / 48,
                             letterSpacing: 0,
                             color: _kSubtitleColor,
-                          ),
-                        ),
+                          ), KioskCartSuccessTheme.subtitleSize),
+                        )),
                       ),
                       SizedBox(height: 80 * s),
                       _reveal(
@@ -306,16 +312,16 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
                           child: Padding(
                             padding: EdgeInsets.symmetric(
                                 horizontal: 80 * s, vertical: 30 * s),
-                            child: Text(
+                            child: theme.total.block(Text(
                               _spacedPrice(widget.totalLabel),
                               textAlign: TextAlign.center,
-                              style: loewExtraBold.copyWith(
+                              style: theme.total.over(loewExtraBold.copyWith(
                                 fontSize: 128 * s,
                                 height: 154 / 128,
                                 letterSpacing: 0,
                                 color: Colors.black,
-                              ),
-                            ),
+                              ), KioskCartSuccessTheme.totalSize),
+                            )),
                           ),
                         ),
                       ),

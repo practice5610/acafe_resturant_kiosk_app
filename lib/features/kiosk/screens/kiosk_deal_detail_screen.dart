@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_chrome_spec.dart';
 import 'package:acafe_customer/common/models/cart_model.dart';
 import 'package:acafe_customer/common/models/product_model.dart';
@@ -198,6 +199,7 @@ class _KioskDealDetailScreenState extends State<KioskDealDetailScreen> {
     final splash = Provider.of<SplashProvider>(context, listen: false);
     Navigator.of(context).pushReplacement(
       KioskAddedToCartScreen.route(
+        theme: context.read<KioskAuthProvider>().portraitTheme.cartSuccess,
         heroImage: KioskProductImageHelper.resolveUrl(
           productImageBaseUrl:
               splash.baseUrls?.dealImageUrl ?? splash.baseUrls?.productImageUrl,

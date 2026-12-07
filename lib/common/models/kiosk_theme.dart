@@ -2,8 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
-/// Per-kiosk Theme overrides for the PORTRAIT menu screen, as saved by admin on
-/// the device's Theme editor (`devices.theme`).
+/// Per-kiosk Theme overrides, as saved by admin on the device's Theme editor
+/// (`devices.theme`): the PORTRAIT menu screen, plus the customize and
+/// added-to-cart screens, where one set of values drives both orientations.
 ///
 /// Sparse by design: every field is null unless the admin overrode it, and a
 /// null field means "keep the kiosk's built-in look". The defaults live at the
@@ -19,6 +20,12 @@ class KioskTheme {
   final KioskTextTheme? description;
   final KioskTextTheme? price;
 
+  /// Add-ons, variation and cup/can steps.
+  final KioskCustomizeTheme customize;
+
+  /// "Item added to cart!"
+  final KioskCartSuccessTheme cartSuccess;
+
   const KioskTheme({
     this.screenBg,
     this.sidebarBg,
@@ -27,6 +34,8 @@ class KioskTheme {
     this.name,
     this.description,
     this.price,
+    this.customize = KioskCustomizeTheme.none,
+    this.cartSuccess = KioskCartSuccessTheme.none,
   });
 
   static const KioskTheme none = KioskTheme();
@@ -38,7 +47,9 @@ class KioskTheme {
       sidebarBold == null &&
       name == null &&
       description == null &&
-      price == null;
+      price == null &&
+      customize.isEmpty &&
+      cartSuccess.isEmpty;
 
   /// Parse the wire/stored form. Anything malformed or unknown is dropped, so a
   /// bad value can never reach a style site. Null / non-map = no overrides.
@@ -63,6 +74,8 @@ class KioskTheme {
       name: KioskTextTheme.fromJson(raw['name']),
       description: KioskTextTheme.fromJson(raw['description']),
       price: KioskTextTheme.fromJson(raw['price']),
+      customize: KioskCustomizeTheme.fromJson(raw['customize']),
+      cartSuccess: KioskCartSuccessTheme.fromJson(raw['cart_success']),
     );
   }
 
@@ -80,6 +93,8 @@ class KioskTheme {
       final Map<String, dynamic>? j = e.value?.toJson();
       if (j != null && j.isNotEmpty) out[e.key] = j;
     }
+    if (!customize.isEmpty) out['customize'] = customize.toJson();
+    if (!cartSuccess.isEmpty) out['cart_success'] = cartSuccess.toJson();
     return out;
   }
 
@@ -89,6 +104,218 @@ class KioskTheme {
 
   @override
   int get hashCode => jsonEncode(toJson()).hashCode;
+}
+
+/// Portrait Figma px in one theme size unit on the screens after the menu
+/// (2572-px frame). A stored 21 is the sheet's 84-px product name.
+const double kKioskThemeUnit = 4;
+
+/// Colours of a part that is not a text block. [bg] fills it; [text] is
+/// whatever is drawn on it (or, for a selected option, its outline and marks).
+@immutable
+class KioskSurfaceTheme {
+  final Color? bg;
+  final Color? text;
+  const KioskSurfaceTheme({this.bg, this.text});
+
+  static const KioskSurfaceTheme none = KioskSurfaceTheme();
+
+  factory KioskSurfaceTheme.fromJson(dynamic raw) => raw is Map
+      ? KioskSurfaceTheme(bg: _color(raw['bg']), text: _color(raw['text']))
+      : none;
+
+  Map<String, dynamic> toJson() => {
+        if (bg != null) 'bg': _hex(bg!),
+        if (text != null) 'text': _hex(text!),
+      };
+}
+
+Map<String, dynamic> _groups(
+        Map<String, KioskSurfaceTheme> surfaces, Map<String, KioskTextTheme?> texts) =>
+    {
+      for (final e in surfaces.entries)
+        if (e.value.toJson().isNotEmpty) e.key: e.value.toJson(),
+      for (final e in texts.entries)
+        if (e.value != null) e.key: e.value!.toJson(),
+    };
+
+/// Overrides for the customize steps, portrait and landscape alike. Text sizes
+/// are laid over each screen's own with [KioskTextTheme.over], so landscape
+/// follows in proportion.
+@immutable
+class KioskCustomizeTheme {
+  final Color? screenBg;
+
+  /// Steps, the lines between them and the close / back button.
+  final KioskSurfaceTheme steps;
+  final KioskSurfaceTheme choices;
+  final Color? optionBg;
+
+  /// [KioskSurfaceTheme.text] is the outline, radio and quantity marks.
+  final KioskSurfaceTheme optionSelected;
+
+  /// Landscape only: the box behind the options.
+  final Color? panelBg;
+
+  /// Landscape only: the item's own - 1 + control.
+  final KioskSurfaceTheme quantity;
+
+  final KioskTextTheme? name;
+  final KioskTextTheme? description;
+  final KioskTextTheme? price;
+  final KioskTextTheme? title;
+  final KioskTextTheme? badge;
+  final KioskTextTheme? helper;
+  final KioskTextTheme? optionName;
+  final KioskTextTheme? optionPrice;
+  final KioskTextTheme? primary;
+  final KioskTextTheme? secondary;
+
+  const KioskCustomizeTheme({
+    this.screenBg,
+    this.steps = KioskSurfaceTheme.none,
+    this.choices = KioskSurfaceTheme.none,
+    this.optionBg,
+    this.optionSelected = KioskSurfaceTheme.none,
+    this.panelBg,
+    this.quantity = KioskSurfaceTheme.none,
+    this.name,
+    this.description,
+    this.price,
+    this.title,
+    this.badge,
+    this.helper,
+    this.optionName,
+    this.optionPrice,
+    this.primary,
+    this.secondary,
+  });
+
+  static const KioskCustomizeTheme none = KioskCustomizeTheme();
+
+  // The portrait sheet's built-in size of each text, in Figma px: what a
+  // stored size is measured against. Same values as KioskTextStyles.
+  static const double nameSize = 84;
+  static const double descriptionSize = 50;
+  static const double priceSize = 68;
+  static const double titleSize = 80;
+  static const double badgeSize = 43.2;
+  static const double helperSize = 50;
+  static const double optionNameSize = 46;
+  static const double optionPriceSize = 40;
+  static const double buttonSize = 72;
+
+  factory KioskCustomizeTheme.fromJson(dynamic raw) {
+    if (raw is! Map) return none;
+    KioskTextTheme? text(String key) => KioskTextTheme.fromJson(raw[key]);
+    KioskSurfaceTheme surface(String key) =>
+        KioskSurfaceTheme.fromJson(raw[key]);
+    return KioskCustomizeTheme(
+      screenBg: surface('screen').bg,
+      steps: surface('steps'),
+      choices: surface('choices'),
+      optionBg: surface('option').bg,
+      optionSelected: surface('option_selected'),
+      panelBg: surface('panel').bg,
+      quantity: surface('quantity'),
+      name: text('name'),
+      description: text('description'),
+      price: text('price'),
+      title: text('title'),
+      badge: text('badge'),
+      helper: text('helper'),
+      optionName: text('option_name'),
+      optionPrice: text('option_price'),
+      primary: text('primary'),
+      secondary: text('secondary'),
+    );
+  }
+
+  bool get isEmpty => toJson().isEmpty;
+
+  /// Fill of an option card. A selected card without its own colour keeps the
+  /// normal card's.
+  Color? cardBg({required bool selected}) =>
+      (selected ? optionSelected.bg : null) ?? optionBg;
+
+  Map<String, dynamic> toJson() => _groups({
+        'screen': KioskSurfaceTheme(bg: screenBg),
+        'steps': steps,
+        'choices': choices,
+        'option': KioskSurfaceTheme(bg: optionBg),
+        'option_selected': optionSelected,
+        'panel': KioskSurfaceTheme(bg: panelBg),
+        'quantity': quantity,
+      }, {
+        'name': name,
+        'description': description,
+        'price': price,
+        'title': title,
+        'badge': badge,
+        'helper': helper,
+        'option_name': optionName,
+        'option_price': optionPrice,
+        'primary': primary,
+        'secondary': secondary,
+      });
+}
+
+/// Overrides for the "Item added to cart!" confirmation.
+@immutable
+class KioskCartSuccessTheme {
+  final Color? screenBg;
+  final KioskTextTheme? title;
+  final KioskTextTheme? subtitle;
+  final KioskTextTheme? total;
+
+  const KioskCartSuccessTheme(
+      {this.screenBg, this.title, this.subtitle, this.total});
+
+  static const KioskCartSuccessTheme none = KioskCartSuccessTheme();
+
+  /// Built-in sizes in Figma px, as [KioskCustomizeTheme.nameSize].
+  static const double titleSize = 96;
+  static const double subtitleSize = 48;
+  static const double totalSize = 128;
+
+  factory KioskCartSuccessTheme.fromJson(dynamic raw) => raw is Map
+      ? KioskCartSuccessTheme(
+          screenBg: KioskSurfaceTheme.fromJson(raw['screen']).bg,
+          title: KioskTextTheme.fromJson(raw['title']),
+          subtitle: KioskTextTheme.fromJson(raw['subtitle']),
+          total: KioskTextTheme.fromJson(raw['total']),
+        )
+      : none;
+
+  bool get isEmpty => toJson().isEmpty;
+
+  Map<String, dynamic> toJson() => _groups(
+        {'screen': KioskSurfaceTheme(bg: screenBg)},
+        {'title': title, 'subtitle': subtitle, 'total': total},
+      );
+}
+
+/// The null-safe way to lay a text override over a built-in style: no override
+/// hands back the very same style, and no background the very same widget.
+extension KioskTextThemeOver on KioskTextTheme? {
+  /// [reference] is the PORTRAIT built-in size of this text in Figma px. The
+  /// size is applied as a ratio to it, so the same stored value scales the
+  /// landscape text, whose built-in size differs, by the same proportion.
+  TextStyle over(TextStyle base, double reference) {
+    final KioskTextTheme? t = this;
+    if (t == null) return base;
+    return t.apply(base,
+        scale: (base.fontSize ?? reference) * kKioskThemeUnit / reference,
+        color: t.color);
+  }
+
+  Widget block(Widget text) => this?.bg == null
+      ? text
+      : ColoredBox(color: this!.bg!, child: text);
+
+  /// The themed size in portrait Figma px, or [reference] when not themed.
+  double sizeOr(double reference) =>
+      this?.size == null ? reference : this!.size! * kKioskThemeUnit;
 }
 
 /// Overrides for one product text block (name / description / price).
