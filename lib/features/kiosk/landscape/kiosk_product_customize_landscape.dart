@@ -310,8 +310,9 @@ class _KioskProductCustomizeLandscapeScreenState
       );
     }
 
+    final KioskCustomizeTheme theme = _customizeTheme(context);
     return Scaffold(
-      backgroundColor: KioskUI.pageBg,
+      backgroundColor: theme.screenBg ?? KioskUI.pageBg,
       body: SafeArea(
         child: Consumer<ProductProvider>(
           builder: (context, productProvider, _) {
@@ -322,6 +323,7 @@ class _KioskProductCustomizeLandscapeScreenState
                   innerContext,
                   LandscapeMetrics.of(innerContext),
                   productProvider,
+                  theme,
                 ),
               ),
             );
@@ -335,6 +337,7 @@ class _KioskProductCustomizeLandscapeScreenState
     BuildContext context,
     LandscapeMetrics m,
     ProductProvider productProvider,
+    KioskCustomizeTheme theme,
   ) {
     final double margin = m.px(_LandscapeCustomizeSpec.pageMargin);
     final double rowGap = m.px(_LandscapeCustomizeSpec.rowGap);
@@ -353,6 +356,7 @@ class _KioskProductCustomizeLandscapeScreenState
               valueListenable: _furthestStep,
               builder: (context, furthest, _) => _LegacyStepProgressBar(
                 s: m.scale * _LandscapeCustomizeSpec.stepBarFactor,
+                theme: theme,
                 steps: _steps,
                 currentStep: current,
                 furthestStep: furthest,
@@ -374,6 +378,7 @@ class _KioskProductCustomizeLandscapeScreenState
                   width: leftWidth,
                   child: _LandscapeLeftColumn(
                     m: m,
+                    theme: theme,
                     product: product,
                     productProvider: productProvider,
                     steps: _steps,
@@ -388,6 +393,7 @@ class _KioskProductCustomizeLandscapeScreenState
                     valueListenable: _stepIndex,
                     builder: (context, current, _) => _LandscapeRightPanel(
                       m: m,
+                      theme: theme,
                       product: product,
                       productProvider: productProvider,
                       sections: _sections,
@@ -403,6 +409,7 @@ class _KioskProductCustomizeLandscapeScreenState
             valueListenable: _stepIndex,
             builder: (context, current, _) => _StepActionBar(
               s: m.scale * _LandscapeCustomizeSpec.actionFactor,
+              theme: theme,
               product: product,
               productProvider: productProvider,
               isLastStep: current == _steps.length - 1,
@@ -424,6 +431,7 @@ class _KioskProductCustomizeLandscapeScreenState
 /// header block sits outside its step listeners.
 class _LandscapeLeftColumn extends StatelessWidget {
   final LandscapeMetrics m;
+  final KioskCustomizeTheme theme;
   final Product product;
   final ProductProvider productProvider;
   final List<_CustomizeStep> steps;
@@ -432,6 +440,7 @@ class _LandscapeLeftColumn extends StatelessWidget {
   final ValueChanged<int> onStepTap;
   const _LandscapeLeftColumn({
     required this.m,
+    required this.theme,
     required this.product,
     required this.productProvider,
     required this.steps,
@@ -454,13 +463,25 @@ class _LandscapeLeftColumn extends StatelessWidget {
       productImageBaseUrl: splash.baseUrls?.productImageUrl,
     );
 
+    // The column is full: a name or description themed larger than built in
+    // takes its extra room (two lines each) from the photo.
+    double growth(KioskTextTheme? t, double reference, double lineHeight) =>
+        math.max(0, t.sizeOr(reference) / reference - 1) * 2 * lineHeight;
+    final double textGrowth = growth(theme.name, KioskCustomizeTheme.nameSize,
+            _LandscapeCustomizeSpec.titleSize * 1.1) +
+        growth(
+            theme.description,
+            KioskCustomizeTheme.descriptionSize,
+            _LandscapeCustomizeSpec.descriptionSize *
+                _LandscapeCustomizeSpec.descriptionLineHeight);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         if (showImages) ...[
           SizedBox(
             width: m.px(_LandscapeCustomizeSpec.heroWidth),
-            height: m.px(_LandscapeCustomizeSpec.heroHeight),
+            height: m.px(_LandscapeCustomizeSpec.heroHeight - textGrowth),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(m.px(12)),
               child: CustomImageWidget(
@@ -480,30 +501,34 @@ class _LandscapeLeftColumn extends StatelessWidget {
           ),
           SizedBox(height: m.px(_LandscapeCustomizeSpec.allergenToTitle)),
         ],
-        Text(
+        theme.name.block(Text(
           product.name ?? '',
           textAlign: TextAlign.center,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: loewExtraBold.copyWith(
-            fontSize: m.px(_LandscapeCustomizeSpec.titleSize),
-            height: 1.1,
-            color: Colors.black,
-          ),
-        ),
+          style: theme.name.over(
+              loewExtraBold.copyWith(
+                fontSize: m.px(_LandscapeCustomizeSpec.titleSize),
+                height: 1.1,
+                color: Colors.black,
+              ),
+              KioskCustomizeTheme.nameSize),
+        )),
         if (description.isNotEmpty) ...[
           SizedBox(height: m.px(_LandscapeCustomizeSpec.titleToDescription)),
-          Text(
+          theme.description.block(Text(
             description,
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: swiss721Light.copyWith(
-              fontSize: m.px(_LandscapeCustomizeSpec.descriptionSize),
-              height: _LandscapeCustomizeSpec.descriptionLineHeight,
-              color: Colors.black,
-            ),
-          ),
+            style: theme.description.over(
+                swiss721Light.copyWith(
+                  fontSize: m.px(_LandscapeCustomizeSpec.descriptionSize),
+                  height: _LandscapeCustomizeSpec.descriptionLineHeight,
+                  color: Colors.black,
+                ),
+                KioskCustomizeTheme.descriptionSize),
+          )),
         ],
         const Spacer(),
         ValueListenableBuilder<int>(
@@ -513,6 +538,7 @@ class _LandscapeLeftColumn extends StatelessWidget {
             child: _LandscapeYourChoicesRow(
               s: m.scale * _LandscapeCustomizeSpec.choicesFactor,
               m: m,
+              theme: theme,
               steps: steps,
               sections: sections,
               product: product,
@@ -524,6 +550,7 @@ class _LandscapeLeftColumn extends StatelessWidget {
         SizedBox(height: m.px(_LandscapeCustomizeSpec.choicesToStepper)),
         _QuantityStepper(
           s: m.scale * _LandscapeCustomizeSpec.qtyFactor,
+          theme: theme,
           productProvider: productProvider,
         ),
       ],
@@ -535,12 +562,14 @@ class _LandscapeLeftColumn extends StatelessWidget {
 /// radius panel — holding whichever step's content is current.
 class _LandscapeRightPanel extends StatelessWidget {
   final LandscapeMetrics m;
+  final KioskCustomizeTheme theme;
   final Product product;
   final ProductProvider productProvider;
   final KioskCustomizeSections sections;
   final _CustomizeStep step;
   const _LandscapeRightPanel({
     required this.m,
+    required this.theme,
     required this.product,
     required this.productProvider,
     required this.sections,
@@ -553,7 +582,7 @@ class _LandscapeRightPanel extends StatelessWidget {
       width: double.infinity,
       padding: EdgeInsets.all(m.px(_LandscapeCustomizeSpec.panelPad)),
       decoration: BoxDecoration(
-        color: _kPanelBg,
+        color: theme.panelBg ?? _kPanelBg,
         borderRadius:
             BorderRadius.circular(m.px(_LandscapeCustomizeSpec.panelRadius)),
         border: Border.all(
@@ -565,17 +594,20 @@ class _LandscapeRightPanel extends StatelessWidget {
         child: switch (step) {
           _CustomizeStep.milks => _LandscapeVariationStep(
               m: m,
+              theme: theme,
               product: product,
               productProvider: productProvider,
               sections: sections,
             ),
           _CustomizeStep.addOns => _LandscapeAddOnsStep(
               m: m,
+              theme: theme,
               product: product,
               productProvider: productProvider,
             ),
           _CustomizeStep.cupOrCan => _LandscapeCupCanStep(
               m: m,
+              theme: theme,
               product: product,
               productProvider: productProvider,
               sections: sections,
@@ -589,14 +621,18 @@ class _LandscapeRightPanel extends StatelessWidget {
 /// A heading row shared by every step's content: the group's own title
 /// (never a fabricated English string — see each step's title source) over
 /// its row/grid of cards.
-Widget _landscapeGroupHeading(LandscapeMetrics m, String title) => Text(
+Widget _landscapeGroupHeading(
+        LandscapeMetrics m, KioskCustomizeTheme theme, String title) =>
+    theme.title.block(Text(
       title,
-      style: loewExtraBold.copyWith(
-        fontSize: m.px(_LandscapeCustomizeSpec.panelHeadingSize),
-        height: 1.15,
-        color: Colors.black,
-      ),
-    );
+      style: theme.title.over(
+          loewExtraBold.copyWith(
+            fontSize: m.px(_LandscapeCustomizeSpec.panelHeadingSize),
+            height: 1.15,
+            color: Colors.black,
+          ),
+          KioskCustomizeTheme.titleSize),
+    ));
 
 /// Variation/milk step (Figma 2305:4605): one horizontal row of square cards
 /// per question the product actually has — Size flattened into one row, then
@@ -606,11 +642,13 @@ Widget _landscapeGroupHeading(LandscapeMetrics m, String title) => Text(
 /// are new, to match the Figma mock instead of portrait's taller rectangle.
 class _LandscapeVariationStep extends StatelessWidget {
   final LandscapeMetrics m;
+  final KioskCustomizeTheme theme;
   final Product product;
   final ProductProvider productProvider;
   final KioskCustomizeSections sections;
   const _LandscapeVariationStep({
     required this.m,
+    required this.theme,
     required this.product,
     required this.productProvider,
     required this.sections,
@@ -654,7 +692,7 @@ class _LandscapeVariationStep extends StatelessWidget {
       children: [
         for (int g = 0; g < groups.length; g++) ...[
           if (g > 0) SizedBox(height: groupGap),
-          _landscapeGroupHeading(m, groups[g].title),
+          _landscapeGroupHeading(m, theme, groups[g].title),
           SizedBox(height: m.px(_LandscapeCustomizeSpec.panelHeadingGap)),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -700,6 +738,7 @@ class _LandscapeVariationStep extends StatelessWidget {
       ),
     );
     return _DietaryCard(
+      theme: theme,
       width: card,
       height: card,
       name: (value.level ?? variation.name ?? '').trim(),
@@ -737,10 +776,12 @@ class _LandscapeVariationStep extends StatelessWidget {
 /// smaller, square shape.
 class _LandscapeAddOnsStep extends StatelessWidget {
   final LandscapeMetrics m;
+  final KioskCustomizeTheme theme;
   final Product product;
   final ProductProvider productProvider;
   const _LandscapeAddOnsStep({
     required this.m,
+    required this.theme,
     required this.product,
     required this.productProvider,
   });
@@ -771,7 +812,7 @@ class _LandscapeAddOnsStep extends StatelessWidget {
 
     if (groups.isEmpty) {
       return _landscapeGroupHeading(
-          m, getTranslated('add_add_ons', context) ?? 'Add add-ons');
+          m, theme, getTranslated('add_add_ons', context) ?? 'Add add-ons');
     }
 
     return Column(
@@ -780,7 +821,7 @@ class _LandscapeAddOnsStep extends StatelessWidget {
       children: [
         for (int g = 0; g < groups.length; g++) ...[
           if (g > 0) SizedBox(height: groupGap),
-          _landscapeGroupHeading(m, _addonGroupTitle(context, groups[g])),
+          _landscapeGroupHeading(m, theme, _addonGroupTitle(context, groups[g])),
           SizedBox(height: m.px(_LandscapeCustomizeSpec.panelHeadingGap)),
           LayoutBuilder(
             builder: (context, constraints) => _addOnWrap(
@@ -847,6 +888,7 @@ class _LandscapeAddOnsStep extends StatelessWidget {
                   : 1;
               final bool isDefault = addon.isDefault;
               return _AddOnCard(
+                theme: theme,
                 width: fitted,
                 height: fitted,
                 name: addon.name ?? '',
@@ -908,11 +950,13 @@ class _LandscapeAddOnsStep extends StatelessWidget {
 /// shape.
 class _LandscapeCupCanStep extends StatelessWidget {
   final LandscapeMetrics m;
+  final KioskCustomizeTheme theme;
   final Product product;
   final ProductProvider productProvider;
   final KioskCustomizeSections sections;
   const _LandscapeCupCanStep({
     required this.m,
+    required this.theme,
     required this.product,
     required this.productProvider,
     required this.sections,
@@ -951,7 +995,7 @@ class _LandscapeCupCanStep extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                _landscapeGroupHeading(m, title),
+                _landscapeGroupHeading(m, theme, title),
                 SizedBox(height: m.px(_LandscapeCustomizeSpec.panelHeadingGap)),
                 Wrap(
                   spacing: gap,
@@ -960,6 +1004,7 @@ class _LandscapeCupCanStep extends StatelessWidget {
                     for (int i = 0; i < values.length; i++)
                       _LandscapeCupCanCard(
                         m: m,
+                        theme: theme,
                         width: cardWidth,
                         height: cardHeight,
                         showImages: showImages,
@@ -1020,6 +1065,7 @@ class _LandscapeCupCanStep extends StatelessWidget {
 /// widgets the rest of the screen draws — nothing here invents a new look.
 class _LandscapeCupCanCard extends StatelessWidget {
   final LandscapeMetrics m;
+  final KioskCustomizeTheme theme;
   final double width;
   final double height;
   final bool showImages;
@@ -1032,6 +1078,7 @@ class _LandscapeCupCanCard extends StatelessWidget {
   final VoidCallback onTap;
   const _LandscapeCupCanCard({
     required this.m,
+    required this.theme,
     required this.width,
     required this.height,
     required this.showImages,
@@ -1071,13 +1118,15 @@ class _LandscapeCupCanCard extends StatelessWidget {
               width: width,
               height: height,
               decoration: BoxDecoration(
-                color: _kPanelBg,
+                color: theme.cardBg(selected: selected) ?? _kPanelBg,
                 borderRadius: BorderRadius.circular(radius),
               ),
               foregroundDecoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(radius),
                 border: Border.all(
-                  color: selected ? _kInkText : _kVesselIdleBorder,
+                  color: selected
+                      ? (theme.optionSelected.text ?? _kInkText)
+                      : _kVesselIdleBorder,
                   width: borderWidth,
                 ),
               ),
@@ -1095,27 +1144,35 @@ class _LandscapeCupCanCard extends StatelessWidget {
                       ),
                       SizedBox(height: m.px(10)),
                     ],
-                    Text(
+                    _capThemed(theme.optionName,
+                        maxHeight: height * 0.2,
+                        child: theme.optionName.block(Text(
                       name.toUpperCase(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: loewBold.copyWith(
-                        fontSize: m.px(9.48),
-                        letterSpacing: m.px(1.14),
-                        height: 1.0,
-                        color: _kInkText,
-                      ),
-                    ),
+                      style: theme.optionName.over(
+                          loewBold.copyWith(
+                            fontSize: m.px(9.48),
+                            letterSpacing: m.px(1.14),
+                            height: 1.0,
+                            color: _kInkText,
+                          ),
+                          KioskCustomizeTheme.optionNameSize),
+                    ))),
                     if (showPrice && priceDelta > 0) ...[
                       SizedBox(height: m.px(6)),
-                      Text(
+                      _capThemed(theme.optionPrice,
+                          maxHeight: height * 0.16,
+                          child: theme.optionPrice.block(Text(
                         _addonPriceLabel(priceDelta),
-                        style: swiss721Light.copyWith(
-                          fontSize: m.px(9),
-                          height: 1.0,
-                          color: Colors.black,
-                        ),
-                      ),
+                        style: theme.optionPrice.over(
+                            swiss721Light.copyWith(
+                              fontSize: m.px(9),
+                              height: 1.0,
+                              color: Colors.black,
+                            ),
+                            KioskCustomizeTheme.optionPriceSize),
+                      ))),
                     ],
                   ],
                 ),
@@ -1124,7 +1181,10 @@ class _LandscapeCupCanCard extends StatelessWidget {
             Positioned(
               top: m.px(14),
               right: m.px(14),
-              child: _RadioDot(size: m.px(12.19), selected: selected),
+              child: _RadioDot(
+                  size: m.px(12.19),
+                  color: theme.optionSelected.text,
+                  selected: selected),
             ),
           ],
         ),
@@ -1152,6 +1212,7 @@ class _LandscapeCupCanCard extends StatelessWidget {
 class _LandscapeYourChoicesRow extends StatelessWidget {
   final double s;
   final LandscapeMetrics m;
+  final KioskCustomizeTheme theme;
   final List<_CustomizeStep> steps;
   final KioskCustomizeSections sections;
   final Product product;
@@ -1160,6 +1221,7 @@ class _LandscapeYourChoicesRow extends StatelessWidget {
   const _LandscapeYourChoicesRow({
     required this.s,
     required this.m,
+    required this.theme,
     required this.steps,
     required this.sections,
     required this.product,
@@ -1180,12 +1242,13 @@ class _LandscapeYourChoicesRow extends StatelessWidget {
     final List<Widget> children = [];
     final int inlineCount = overflowing ? _maxVisible - 1 : tiles.length;
     for (int i = 0; i < inlineCount; i++) {
-      children.add(_ChoiceTile(s: s, entry: tiles[i]));
+      children.add(_ChoiceTile(s: s, theme: theme, entry: tiles[i]));
     }
     if (overflowing) {
       final int hidden = tiles.length - inlineCount;
       children.add(_ChoiceTile(
         s: s,
+        theme: theme,
         entry: _ChoiceEntry.overflow(
           count: hidden,
           onTap: () => _openChoicesPopup(context),

@@ -220,7 +220,10 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
               final double u = portrait
                   ? s
                   : s *
-                      (_fit(stageHeight, constraints.maxHeight * 0.45) /
+                      (_fit(
+                              stageHeight,
+                              constraints.maxHeight * 0.45 -
+                                  _textGrowth(theme) * s) /
                           stageHeight);
 
               return Center(
@@ -272,34 +275,44 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
                         begin: 0.42,
                         end: 0.72,
                         s: s,
-                        child: theme.title.block(Text(
-                          kioskTranslate(context, 'item_added_to_cart',
-                              'Item added to cart!'),
-                          textAlign: TextAlign.center,
-                          style: theme.title.over(loewExtraBold.copyWith(
-                            fontSize: 96 * s,
-                            height: 1.1,
-                            letterSpacing: 0,
-                            color: Colors.black,
-                          ), KioskCartSuccessTheme.titleSize),
-                        )),
+                        child: _oneLine(
+                            theme.title,
+                            theme.title.block(Text(
+                              kioskTranslate(context, 'item_added_to_cart',
+                                  'Item added to cart!'),
+                              textAlign: TextAlign.center,
+                              style: theme.title.over(
+                                  loewExtraBold.copyWith(
+                                    fontSize: 96 * s,
+                                    height: 1.1,
+                                    letterSpacing: 0,
+                                    color: Colors.black,
+                                  ),
+                                  KioskCartSuccessTheme.titleSize),
+                            ))),
                       ),
                       SizedBox(height: 24 * s),
                       _reveal(
                         begin: 0.52,
                         end: 0.82,
                         s: s,
-                        child: theme.subtitle.block(Text(
-                          kioskTranslate(context, 'your_total_has_been_updated',
-                              'Your total has been updated'),
-                          textAlign: TextAlign.center,
-                          style: theme.subtitle.over(loewMedium.copyWith(
-                            fontSize: 48 * s,
-                            height: 58 / 48,
-                            letterSpacing: 0,
-                            color: _kSubtitleColor,
-                          ), KioskCartSuccessTheme.subtitleSize),
-                        )),
+                        child: _oneLine(
+                            theme.subtitle,
+                            theme.subtitle.block(Text(
+                              kioskTranslate(
+                                  context,
+                                  'your_total_has_been_updated',
+                                  'Your total has been updated'),
+                              textAlign: TextAlign.center,
+                              style: theme.subtitle.over(
+                                  loewMedium.copyWith(
+                                    fontSize: 48 * s,
+                                    height: 58 / 48,
+                                    letterSpacing: 0,
+                                    color: _kSubtitleColor,
+                                  ),
+                                  KioskCartSuccessTheme.subtitleSize),
+                            ))),
                       ),
                       SizedBox(height: 80 * s),
                       _reveal(
@@ -312,16 +325,20 @@ class _KioskAddedToCartScreenState extends State<KioskAddedToCartScreen>
                           child: Padding(
                             padding: EdgeInsets.symmetric(
                                 horizontal: 80 * s, vertical: 30 * s),
-                            child: theme.total.block(Text(
-                              _spacedPrice(widget.totalLabel),
-                              textAlign: TextAlign.center,
-                              style: theme.total.over(loewExtraBold.copyWith(
-                                fontSize: 128 * s,
-                                height: 154 / 128,
-                                letterSpacing: 0,
-                                color: Colors.black,
-                              ), KioskCartSuccessTheme.totalSize),
-                            )),
+                            child: _oneLine(
+                                theme.total,
+                                theme.total.block(Text(
+                                  _spacedPrice(widget.totalLabel),
+                                  textAlign: TextAlign.center,
+                                  style: theme.total.over(
+                                      loewExtraBold.copyWith(
+                                        fontSize: 128 * s,
+                                        height: 154 / 128,
+                                        letterSpacing: 0,
+                                        color: Colors.black,
+                                      ),
+                                      KioskCartSuccessTheme.totalSize),
+                                ))),
                           ),
                         ),
                       ),
@@ -346,6 +363,23 @@ String _spacedPrice(String label) => label
         RegExp(r'^([^\d\s-]+)(?=\d)'), (m) => '${m[1]}\u00A0')
     .replaceFirstMapped(
         RegExp(r'(\d)([^\d\s.,]+)$'), (m) => '${m[1]}\u00A0${m[2]}');
+
+/// A text with a theme size or font stays on one line, shrunk to the content
+/// width if it must be. Otherwise the text is returned untouched.
+Widget _oneLine(KioskTextTheme? theme, Widget text) =>
+    theme?.size == null && theme?.font == null
+        ? text
+        : FittedBox(fit: BoxFit.scaleDown, child: text);
+
+/// Artboard px the themed texts are taller than the design's. Landscape takes
+/// it from the photo stage; portrait has the room.
+double _textGrowth(KioskCartSuccessTheme t) {
+  double of(KioskTextTheme? text, double reference) =>
+      math.max(0, text.sizeOr(reference) - reference) * 1.25;
+  return of(t.title, KioskCartSuccessTheme.titleSize) +
+      of(t.subtitle, KioskCartSuccessTheme.subtitleSize) +
+      of(t.total, KioskCartSuccessTheme.totalSize);
+}
 
 /// Never larger than the artboard value, never larger than the room available.
 double _fit(double designed, double available) =>

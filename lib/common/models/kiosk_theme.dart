@@ -88,8 +88,8 @@ class KioskTheme {
       if (sidebarBold != null) 'bold': sidebarBold,
     };
     if (side.isNotEmpty) out['sidebar'] = side;
-    for (final e in {'name': name, 'description': description, 'price': price}
-        .entries) {
+    for (final e
+        in {'name': name, 'description': description, 'price': price}.entries) {
       final Map<String, dynamic>? j = e.value?.toJson();
       if (j != null && j.isNotEmpty) out[e.key] = j;
     }
@@ -130,8 +130,8 @@ class KioskSurfaceTheme {
       };
 }
 
-Map<String, dynamic> _groups(
-        Map<String, KioskSurfaceTheme> surfaces, Map<String, KioskTextTheme?> texts) =>
+Map<String, dynamic> _groups(Map<String, KioskSurfaceTheme> surfaces,
+        Map<String, KioskTextTheme?> texts) =>
     {
       for (final e in surfaces.entries)
         if (e.value.toJson().isNotEmpty) e.key: e.value.toJson(),
@@ -309,9 +309,8 @@ extension KioskTextThemeOver on KioskTextTheme? {
         color: t.color);
   }
 
-  Widget block(Widget text) => this?.bg == null
-      ? text
-      : ColoredBox(color: this!.bg!, child: text);
+  Widget block(Widget text) =>
+      this?.bg == null ? text : ColoredBox(color: this!.bg!, child: text);
 
   /// The themed size in portrait Figma px, or [reference] when not themed.
   double sizeOr(double reference) =>
@@ -336,7 +335,8 @@ class KioskTextTheme {
   static KioskTextTheme? fromJson(dynamic raw) {
     if (raw is! Map) return null;
     final dynamic f = raw['font'];
-    final double? s = raw['size'] is num ? (raw['size'] as num).toDouble() : null;
+    final double? s =
+        raw['size'] is num ? (raw['size'] as num).toDouble() : null;
     final t = KioskTextTheme(
       font: f is String && kKioskThemeFonts.containsKey(f) ? f : null,
       size: s != null && s >= 6 && s <= 40 ? s : null,

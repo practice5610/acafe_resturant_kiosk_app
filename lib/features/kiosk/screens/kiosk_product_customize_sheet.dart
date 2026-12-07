@@ -1583,7 +1583,12 @@ class _Header extends StatelessWidget {
 class _QuantityStepper extends StatelessWidget {
   final double s;
   final ProductProvider productProvider;
-  const _QuantityStepper({required this.s, required this.productProvider});
+  /// Landscape passes the kiosk theme; every other caller keeps the built-in look.
+  final KioskCustomizeTheme theme;
+  const _QuantityStepper(
+      {required this.s,
+      required this.productProvider,
+      this.theme = KioskCustomizeTheme.none});
 
   @override
   Widget build(BuildContext context) {
@@ -1606,6 +1611,7 @@ class _QuantityStepper extends StatelessWidget {
           glyphSize: glyph,
           label: '-',
           filled: false,
+          ink: theme.quantity.bg,
           onTap: () => qty > 1 ? productProvider.setQuantity(false) : null,
         ),
         SizedBox(
@@ -1614,7 +1620,9 @@ class _QuantityStepper extends StatelessWidget {
             '$qty',
             textAlign: TextAlign.center,
             style: loewExtraBold.copyWith(
-                fontSize: glyph, height: 1.0, color: Colors.black),
+                fontSize: glyph,
+                height: 1.0,
+                color: theme.quantity.bg ?? Colors.black),
           ),
         ),
         _StepperButton(
@@ -1625,6 +1633,8 @@ class _QuantityStepper extends StatelessWidget {
           glyphSize: glyph,
           label: '+',
           filled: true,
+          ink: theme.quantity.bg,
+          onInk: theme.quantity.text,
           onTap: () => productProvider.setQuantity(true),
         ),
       ],
@@ -1648,6 +1658,11 @@ class _StepperButton extends StatelessWidget {
   /// outlined in the panel border rather than left transparent.
   final Color? background;
   final Color? borderColor;
+
+  /// Theme colours: [ink] for the filled box, its outline and the minus sign,
+  /// [onInk] for the sign on the filled box. Null = black and cream.
+  final Color? ink;
+  final Color? onInk;
   final VoidCallback? onTap;
   const _StepperButton({
     required this.width,
@@ -1660,12 +1675,15 @@ class _StepperButton extends StatelessWidget {
     required this.onTap,
     this.background,
     this.borderColor,
+    this.ink,
+    this.onInk,
   });
 
   @override
   Widget build(BuildContext context) {
+    final Color ink = this.ink ?? Colors.black;
     return Material(
-      color: filled ? Colors.black : (background ?? Colors.transparent),
+      color: filled ? ink : (background ?? Colors.transparent),
       borderRadius: BorderRadius.circular(radius),
       clipBehavior: Clip.antiAlias,
       child: KioskTap(
@@ -1677,7 +1695,7 @@ class _StepperButton extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(radius),
             border: Border.all(
-              color: filled ? Colors.black : (borderColor ?? Colors.black),
+              color: filled ? ink : (borderColor ?? ink),
               width: borderWidth,
             ),
           ),
@@ -1686,7 +1704,7 @@ class _StepperButton extends StatelessWidget {
             style: loewExtraBold.copyWith(
               fontSize: glyphSize,
               height: 1.0,
-              color: filled ? _kCreamText : Colors.black,
+              color: filled ? (onInk ?? _kCreamText) : ink,
             ),
           ),
         ),
@@ -1704,15 +1722,20 @@ class _CardQtyStepper extends StatelessWidget {
   final double k;
   final VoidCallback? onIncrement;
   final VoidCallback? onDecrement;
+  /// Landscape passes the kiosk theme; every other caller keeps the built-in look.
+  final KioskCustomizeTheme theme;
   const _CardQtyStepper({
     required this.quantity,
     required this.k,
     required this.onIncrement,
     required this.onDecrement,
+    this.theme = KioskCustomizeTheme.none,
   });
 
   @override
   Widget build(BuildContext context) {
+    final Color? marks = theme.optionSelected.text;
+    final Color? card = theme.cardBg(selected: true);
     final double button = KioskCustomizeSpec.addOnQtyButton * k;
     final double gap = KioskCustomizeSpec.addOnQtyGap * k;
     final double glyph = KioskCustomizeSpec.addOnQtyGlyph * k;
@@ -1731,8 +1754,9 @@ class _CardQtyStepper extends StatelessWidget {
           glyphSize: glyph,
           label: '-',
           filled: false,
-          background: _kPanelBg,
-          borderColor: _kPanelBorder,
+          background: card ?? _kPanelBg,
+          borderColor: marks ?? _kPanelBorder,
+          ink: marks,
           onTap: onDecrement,
         ),
         SizedBox(width: gap),
@@ -1743,7 +1767,9 @@ class _CardQtyStepper extends StatelessWidget {
             child: Text(
               '$quantity',
               style: loewExtraBold.copyWith(
-                  fontSize: glyph, height: 1.0, color: Colors.black),
+                  fontSize: glyph,
+                  height: 1.0,
+                  color: marks ?? Colors.black),
             ),
           ),
         ),
@@ -1756,6 +1782,8 @@ class _CardQtyStepper extends StatelessWidget {
           glyphSize: glyph,
           label: '+',
           filled: true,
+          ink: marks,
+          onInk: card,
           onTap: onIncrement,
         ),
       ],
@@ -2483,6 +2511,8 @@ class _DietaryCard extends StatelessWidget {
   /// Version B art-less group: wide short rectangle.
   final bool rectangular;
   final VoidCallback onTap;
+  /// Landscape passes the kiosk theme; every other caller keeps the built-in look.
+  final KioskCustomizeTheme theme;
   const _DietaryCard({
     required this.width,
     required this.height,
@@ -2494,6 +2524,7 @@ class _DietaryCard extends StatelessWidget {
     required this.showPrice,
     required this.selected,
     required this.onTap,
+    this.theme = KioskCustomizeTheme.none,
   });
 
   @override
@@ -2514,32 +2545,49 @@ class _DietaryCard extends StatelessWidget {
         // in the card (the radio is an overlay in the corner, not in flow).
         : KioskCustomizeSpec.optionPadBottom;
     final double nameSize = _choiceLabelSize(context, width);
-    final Widget label = Text(
+    // Never taller than its share of the fixed card, whatever size is saved.
+    Widget fitted(Widget text) => theme.optionName == null &&
+            theme.optionPrice == null
+        ? text
+        : ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: height * (showImage ? 0.26 : 0.4)),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(width: width - 2 * KioskCustomizeSpec.optionPadH * k, child: text),
+            ),
+          );
+    final Color ground = theme.cardBg(selected: selected) ?? _kPanelBg;
+    final Color? marks = theme.optionSelected.text;
+    final Widget label = fitted(theme.optionName.block(Text(
       name.toUpperCase(),
       textAlign: TextAlign.center,
       maxLines: _kCardLabelLines,
       overflow: TextOverflow.ellipsis,
-      style: loewBold.copyWith(
-        fontSize: nameSize,
-        height: 1.15,
-        color: Colors.black,
-      ),
-    );
-    final Widget price = Text(
+      style: theme.optionName.over(
+          loewBold.copyWith(
+            fontSize: nameSize,
+            height: 1.15,
+            color: Colors.black,
+          ),
+          KioskCustomizeTheme.optionNameSize),
+    )));
+    final Widget price = fitted(theme.optionPrice.block(Text(
       priceDelta > 0 ? _addonPriceLabel(priceDelta) : '',
       textAlign: TextAlign.center,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: loewBold.copyWith(
-        fontFamilyFallback: const ['NunitoSans'],
-        fontSize: nameSize * (42 / 45),
-        height: 1.0,
-        color: Colors.black,
-      ),
-    );
+      style: theme.optionPrice.over(
+          loewBold.copyWith(
+            fontFamilyFallback: const ['NunitoSans'],
+            fontSize: nameSize * (42 / 45),
+            height: 1.0,
+            color: Colors.black,
+          ),
+          KioskCustomizeTheme.optionPriceSize),
+    )));
 
     return Material(
-      color: _kPanelBg,
+      color: ground,
       borderRadius: BorderRadius.circular(radius),
       clipBehavior: Clip.antiAlias,
       child: KioskTap(
@@ -2554,7 +2602,7 @@ class _DietaryCard extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160),
             decoration: BoxDecoration(
-              color: _kPanelBg,
+              color: ground,
               borderRadius: BorderRadius.circular(radius),
             ),
             // The outline is painted OVER the card, not inset into it: a
@@ -2564,7 +2612,9 @@ class _DietaryCard extends StatelessWidget {
             foregroundDecoration: BoxDecoration(
               borderRadius: BorderRadius.circular(radius),
               border: Border.all(
-                color: selected ? _kCardBorderSelected : _kCardIdleBorder,
+                color: selected
+                    ? (marks ?? _kCardBorderSelected)
+                    : _kCardIdleBorder,
                 width: rectangular
                     ? _rectBorder(height, selected)
                     : _border(
@@ -2694,6 +2744,7 @@ class _DietaryCard extends StatelessWidget {
                       size: rectangular
                           ? height * 0.2
                           : KioskCustomizeSpec.optionRadio * k,
+                      color: marks,
                       selected: selected),
                 ),
               ],
@@ -2711,7 +2762,10 @@ class _RadioDot extends StatelessWidget {
   /// holding an artboard size the shrunken card can no longer carry.
   final double size;
   final bool selected;
-  const _RadioDot({required this.size, required this.selected});
+
+  /// Theme colour of the CHOSEN dot. Null = black.
+  final Color? color;
+  const _RadioDot({required this.size, required this.selected, this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -2744,16 +2798,18 @@ class _RadioDot extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: Colors.transparent,
-        border: Border.all(color: Colors.black, width: _border(size * 0.08, 1)),
+        border: Border.all(
+            color: (selected ? color : null) ?? Colors.black,
+            width: _border(size * 0.08, 1)),
       ),
       alignment: Alignment.center,
       child: selected
           ? Container(
               width: size * 0.52,
               height: size * 0.52,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.black,
+                color: color ?? Colors.black,
               ),
             )
           : null,
@@ -3114,6 +3170,8 @@ class _AddOnCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onIncrement;
   final VoidCallback? onDecrement;
+  /// Landscape passes the kiosk theme; every other caller keeps the built-in look.
+  final KioskCustomizeTheme theme;
   const _AddOnCard({
     required this.width,
     required this.height,
@@ -3131,6 +3189,7 @@ class _AddOnCard extends StatelessWidget {
     required this.onTap,
     this.onIncrement,
     this.onDecrement,
+    this.theme = KioskCustomizeTheme.none,
   });
 
   @override
@@ -3167,29 +3226,47 @@ class _AddOnCard extends StatelessWidget {
         priceLabel.isNotEmpty;
 
     final double nameSize = _choiceLabelSize(context, width);
-    final TextStyle priceStyle = swiss721Light.copyWith(
-      fontSize: nameSize * (42 / 45),
-      height: 1.2,
-      color: isDefault ? _kAddOnIncludedInk : Colors.black,
-    );
-    final Widget label = Text(
+    // Never taller than its share of the fixed card, whatever size is saved.
+    Widget fitted(Widget text) => theme.optionName == null &&
+            theme.optionPrice == null
+        ? text
+        : ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: height * 0.22),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(width: width - 2 * KioskCustomizeSpec.addOnPadH * k, child: text),
+            ),
+          );
+    final Color? marks = theme.optionSelected.text;
+    final TextStyle priceStyle = theme.optionPrice.over(
+        swiss721Light.copyWith(
+          fontSize: nameSize * (42 / 45),
+          height: 1.2,
+          color: isDefault ? _kAddOnIncludedInk : Colors.black,
+        ),
+        KioskCustomizeTheme.optionPriceSize);
+    final Widget label = fitted(theme.optionName.block(Text(
       name.toUpperCase(),
       textAlign: TextAlign.center,
       maxLines: _kCardLabelLines,
       overflow: TextOverflow.ellipsis,
-      style: loewMedium.copyWith(
-        fontSize: nameSize,
-        height: 1.2,
-        color: Colors.black,
-      ),
-    );
+      style: theme.optionName.over(
+          loewMedium.copyWith(
+            fontSize: nameSize,
+            height: 1.2,
+            color: Colors.black,
+          ),
+          KioskCustomizeTheme.optionNameSize),
+    )));
     final Widget? price = (!priceOnTop && showPrice)
-        ? Text(priceLabel, textAlign: TextAlign.center, style: priceStyle)
+        ? fitted(theme.optionPrice.block(
+            Text(priceLabel, textAlign: TextAlign.center, style: priceStyle)))
         : null;
 
     final List<Widget> body = [
       if (priceOnTop) ...[
-        Text(priceLabel, textAlign: TextAlign.right, style: priceStyle),
+        fitted(theme.optionPrice.block(
+            Text(priceLabel, textAlign: TextAlign.right, style: priceStyle))),
         SizedBox(height: innerGap),
       ],
       if (showImage) ...[
@@ -3208,7 +3285,7 @@ class _AddOnCard extends StatelessWidget {
               Positioned(
                 top: 0,
                 right: 0,
-                child: _IncludedTick(k: k),
+                child: _IncludedTick(k: k, color: marks),
               ),
           ]),
         ),
@@ -3238,6 +3315,7 @@ class _AddOnCard extends StatelessWidget {
                   k: k,
                   onIncrement: onIncrement,
                   onDecrement: onDecrement,
+                  theme: theme,
                 )
               : null,
         ),
@@ -3247,7 +3325,8 @@ class _AddOnCard extends StatelessWidget {
     // An included card sits on a tan-washed ground; every other card keeps the
     // panel cream. Set on the Material as well as the container below it, so
     // the antialiased corners blend to the right colour.
-    final Color ground = isDefault ? _kCardBgIncluded : _kPanelBg;
+    final Color ground = theme.cardBg(selected: selected || isDefault) ??
+        (isDefault ? _kCardBgIncluded : _kPanelBg);
 
     return Material(
       color: ground,
@@ -3277,8 +3356,10 @@ class _AddOnCard extends StatelessWidget {
                 // keep the design's black outline, so the two never read as
                 // the same kind of "on".
                 color: isDefault
-                    ? _kCardBorderIncluded
-                    : (selected ? _kCardBorderSelected : _kCardIdleBorder),
+                    ? (marks ?? _kCardBorderIncluded)
+                    : (selected
+                        ? (marks ?? _kCardBorderSelected)
+                        : _kCardIdleBorder),
                 width: rectangular
                     ? _rectBorder(height, selected)
                     : _border(
@@ -3392,7 +3473,10 @@ class _AddOnCard extends StatelessWidget {
 class _IncludedTick extends StatelessWidget {
   /// The card's scale factor — its width over the artboard's 288.
   final double k;
-  const _IncludedTick({required this.k});
+
+  /// Theme colour; null = the brand tan.
+  final Color? color;
+  const _IncludedTick({required this.k, this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -3402,7 +3486,7 @@ class _IncludedTick extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: _kCardBorderIncluded,
+        color: color ?? _kCardBorderIncluded,
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(

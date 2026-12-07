@@ -44,4 +44,34 @@ void main() {
     expect(s.fontSize, 10);
     expect(s.color, Colors.red);
   });
+
+  test('customize and cart_success survive the round trip and change equality',
+      () {
+    const json = {
+      'screen': {'bg': '#112233'},
+      'customize': {
+        'steps': {'bg': '#AABBCC', 'text': '#000000'},
+        'option': {'bg': '#FFFFFF'},
+        'option_name': {'font': 'Inter', 'size': 12.5},
+      },
+      'cart_success': {
+        'total': {'size': 32.0, 'color': '#010203'}
+      },
+    };
+    final t = KioskTheme.fromJson(json);
+    expect(t.toJson(), json);
+    expect(KioskTheme.fromJson(t.toJson()), t);
+    expect(t, isNot(KioskTheme.fromJson({'screen': {'bg': '#112233'}})));
+    expect(t.isEmpty, isFalse);
+    expect(
+        KioskTheme.fromJson({'cart_success': {'total': {'size': 32}}}).isEmpty,
+        isFalse);
+    // Malformed groups are dropped, never thrown on.
+    expect(
+        KioskTheme.fromJson({
+          'customize': 'x',
+          'cart_success': {'title': {'size': 900, 'font': 'Rubik'}, 'screen': 3}
+        }).isEmpty,
+        isTrue);
+  });
 }

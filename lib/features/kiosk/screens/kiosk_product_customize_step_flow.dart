@@ -871,6 +871,14 @@ class _StepConnector extends StatelessWidget {
 /// Colour of a step circle / connector that the customer has not reached.
 const Color _kLegacyStepUpcoming = Color(0xFFB9B5A6);
 
+/// Step circle / line colour. A themed colour fades for steps still to come,
+/// as the built-in dark does.
+Color _legacyStepInk(KioskCustomizeTheme theme, {required bool filled}) {
+  final Color? ink = theme.steps.bg;
+  if (ink == null) return filled ? _kDarkButton : _kLegacyStepUpcoming;
+  return filled ? ink : ink.withValues(alpha: 0.5);
+}
+
 class _LegacyStepProgressBar extends StatelessWidget {
   final double s;
   final List<_CustomizeStep> steps;
@@ -878,6 +886,7 @@ class _LegacyStepProgressBar extends StatelessWidget {
   final int furthestStep;
   final ValueChanged<int> onStepTap;
   final VoidCallback onBack;
+  final KioskCustomizeTheme theme;
   const _LegacyStepProgressBar({
     required this.s,
     required this.steps,
@@ -885,6 +894,7 @@ class _LegacyStepProgressBar extends StatelessWidget {
     required this.furthestStep,
     required this.onStepTap,
     required this.onBack,
+    this.theme = KioskCustomizeTheme.none,
   });
 
   @override
@@ -897,6 +907,7 @@ class _LegacyStepProgressBar extends StatelessWidget {
       row.add(
         _LegacyStepCircle(
           s: s,
+          theme: theme,
           step: steps[i],
           isCurrent: i == currentStep,
           // Completed = behind the customer's furthest point AND not where they
@@ -909,7 +920,8 @@ class _LegacyStepProgressBar extends StatelessWidget {
       );
       if (i < steps.length - 1) {
         row.add(Expanded(
-          child: _LegacyStepConnector(s: s, filled: i < currentStep),
+          child: _LegacyStepConnector(
+              s: s, theme: theme, filled: i < currentStep),
         ));
       }
     }
@@ -920,6 +932,7 @@ class _LegacyStepProgressBar extends StatelessWidget {
         KioskBackButton(
           s: cs,
           onTap: onBack,
+          color: theme.steps.bg ?? Colors.black,
           fallback: RouterHelper.getKioskMenuRoute,
         ),
         SizedBox(width: KioskChromeSpec.backToContentGap * cs),
@@ -936,12 +949,14 @@ class _LegacyStepProgressBar extends StatelessWidget {
 
 class _LegacyStepCircle extends StatelessWidget {
   final double s;
+  final KioskCustomizeTheme theme;
   final _CustomizeStep step;
   final bool isCurrent;
   final bool isCompleted;
   final VoidCallback? onTap;
   const _LegacyStepCircle({
     required this.s,
+    required this.theme,
     required this.step,
     required this.isCurrent,
     required this.isCompleted,
@@ -952,8 +967,9 @@ class _LegacyStepCircle extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool filled = isCurrent || isCompleted;
     final double d = 165 * s;
-    final Color line = filled ? _kDarkButton : _kLegacyStepUpcoming;
-    final Color iconColor = filled ? _kCreamText : _kLegacyStepUpcoming;
+    final Color line = _legacyStepInk(theme, filled: filled);
+    final Color iconColor =
+        filled ? (theme.steps.text ?? _kCreamText) : line;
 
     final Widget iconWidget;
     final String? svg = step.svgAsset;
@@ -981,7 +997,7 @@ class _LegacyStepCircle extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: filled ? _kDarkButton : Colors.transparent,
+        color: filled ? line : Colors.transparent,
         border: Border.all(color: line, width: _border(6, s)),
       ),
       child: iconWidget,
@@ -1004,7 +1020,9 @@ class _LegacyStepCircle extends StatelessWidget {
           style: loewExtraBold.copyWith(
             fontSize: 30 * s,
             height: 1.0,
-            color: filled ? Colors.black : TextTones.hint,
+            color: theme.steps.bg == null
+                ? (filled ? Colors.black : TextTones.hint)
+                : line,
           ),
         ),
       ],
@@ -1014,8 +1032,10 @@ class _LegacyStepCircle extends StatelessWidget {
 
 class _LegacyStepConnector extends StatelessWidget {
   final double s;
+  final KioskCustomizeTheme theme;
   final bool filled;
-  const _LegacyStepConnector({required this.s, required this.filled});
+  const _LegacyStepConnector(
+      {required this.s, required this.theme, required this.filled});
 
   @override
   Widget build(BuildContext context) {
@@ -1029,7 +1049,7 @@ class _LegacyStepConnector extends StatelessWidget {
       ),
       child: Container(
         height: _border(4, s),
-        color: filled ? _kDarkButton : _kLegacyStepUpcoming,
+        color: _legacyStepInk(theme, filled: filled),
       ),
     );
   }
@@ -1046,6 +1066,8 @@ class _StepActionBar extends StatelessWidget {
   final bool canAdvance;
   final VoidCallback onNext;
   final VoidCallback onAddToCart;
+  /// Landscape passes the kiosk theme; every other caller keeps the built-in look.
+  final KioskCustomizeTheme theme;
   const _StepActionBar({
     required this.s,
     required this.product,
@@ -1054,6 +1076,7 @@ class _StepActionBar extends StatelessWidget {
     required this.canAdvance,
     required this.onNext,
     required this.onAddToCart,
+    this.theme = KioskCustomizeTheme.none,
   });
 
   @override
@@ -1070,6 +1093,7 @@ class _StepActionBar extends StatelessWidget {
       actions: [
         KioskBarAction(
           filled: false,
+          theme: theme.secondary,
           label: getTranslated('cancel_item', context)?.toUpperCase() ??
               'CANCEL ITEM',
           onTap: () => KioskDiscardGuard.close(
@@ -1080,6 +1104,7 @@ class _StepActionBar extends StatelessWidget {
         ),
         KioskBarAction(
           filled: true,
+          theme: theme.primary,
           label: isLastStep ? addLabel : nextLabel,
           // Figma: a blocked NEXT / ADD TO CART is a rgba(0,0,0,0.25) fill
           // with the cream label still on it, not a dimmed whole button.
@@ -1443,7 +1468,12 @@ class _ChoiceEntry {
 class _ChoiceTile extends StatelessWidget {
   final double s;
   final _ChoiceEntry entry;
-  const _ChoiceTile({required this.s, required this.entry});
+  /// Landscape passes the kiosk theme; every other caller keeps the built-in look.
+  final KioskCustomizeTheme theme;
+  const _ChoiceTile(
+      {required this.s,
+      required this.entry,
+      this.theme = KioskCustomizeTheme.none});
 
   static const double _tileWidth = 280;
   static const double _thumbSize = 160;
@@ -1466,6 +1496,8 @@ class _ChoiceTile extends StatelessWidget {
     final double border = _border(_thumbBorder, s);
 
     final bool filled = entry.filled;
+    final Color fill = theme.choices.bg ?? _kPanelBg;
+    final Color ink = theme.choices.text ?? Colors.black;
     final bool overflow = entry.isOverflow;
     final bool showQty = filled && entry.quantity > 1;
 
@@ -1475,7 +1507,7 @@ class _ChoiceTile extends StatelessWidget {
         width: thumb,
         height: thumb,
         decoration: BoxDecoration(
-          color: Colors.black,
+          color: ink,
           borderRadius: BorderRadius.circular(radius),
         ),
         alignment: Alignment.center,
@@ -1484,7 +1516,7 @@ class _ChoiceTile extends StatelessWidget {
           style: loewExtraBold.copyWith(
             fontSize: 60 * s,
             height: 1.0,
-            color: _kCreamText,
+            color: theme.choices.bg ?? _kCreamText,
           ),
         ),
       );
@@ -1493,9 +1525,9 @@ class _ChoiceTile extends StatelessWidget {
         width: thumb,
         height: thumb,
         decoration: BoxDecoration(
-          color: _kPanelBg,
+          color: fill,
           borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: Colors.black, width: border),
+          border: Border.all(color: ink, width: border),
         ),
         clipBehavior: Clip.antiAlias,
         alignment: Alignment.center,
@@ -1516,11 +1548,11 @@ class _ChoiceTile extends StatelessWidget {
         width: thumb,
         height: thumb,
         decoration: BoxDecoration(
-          color: _kPanelBg,
+          color: fill,
           borderRadius: BorderRadius.circular(radius),
         ),
         foregroundDecoration: _DashedBorderDecoration(
-          color: _kCardIdleBorder,
+          color: theme.choices.text ?? _kCardIdleBorder,
           strokeWidth: border,
           radius: radius,
         ),
@@ -1530,7 +1562,7 @@ class _ChoiceTile extends StatelessWidget {
           style: loewMedium.copyWith(
             fontSize: 70 * s,
             height: 1.0,
-            color: _kCardIdleBorder,
+            color: theme.choices.text ?? _kCardIdleBorder,
           ),
         ),
       );
@@ -1565,7 +1597,7 @@ class _ChoiceTile extends StatelessWidget {
                             style: loewExtraBold.copyWith(
                               fontSize: _badgeIconSize * s,
                               height: 1.0,
-                              color: Colors.white,
+                              color: theme.choices.bg ?? Colors.white,
                             ),
                           ),
                         ),
@@ -1582,7 +1614,7 @@ class _ChoiceTile extends StatelessWidget {
                             child: Icon(
                               Icons.close_rounded,
                               size: _badgeIconSize * s,
-                              color: Colors.white,
+                              color: theme.choices.bg ?? Colors.white,
                             ),
                           ),
                         ),
@@ -1602,9 +1634,10 @@ class _ChoiceTile extends StatelessWidget {
                     style: loewBold.copyWith(
                       fontSize: _labelSize * s,
                       height: 1.05,
-                      color: (filled || overflow)
-                          ? Colors.black
-                          : const Color(0xFF8C877A),
+                      color: theme.choices.text ??
+                          ((filled || overflow)
+                              ? Colors.black
+                              : const Color(0xFF8C877A)),
                     ),
                   ),
                 ),
@@ -1619,8 +1652,8 @@ class _ChoiceTile extends StatelessWidget {
   Widget _badge({required double size, required Widget child}) => Container(
         width: size,
         height: size,
-        decoration: const BoxDecoration(
-          color: Colors.black,
+        decoration: BoxDecoration(
+          color: theme.choices.text ?? Colors.black,
           shape: BoxShape.circle,
         ),
         alignment: Alignment.center,

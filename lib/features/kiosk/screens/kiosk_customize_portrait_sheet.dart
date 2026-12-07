@@ -48,6 +48,16 @@ Widget _fitThemed(List<KioskTextTheme?> texts,
             ),
           );
 
+/// As [_fitThemed], for one text in a column that gives it no height limit.
+Widget _capThemed(KioskTextTheme? text,
+        {required double maxHeight, required Widget child}) =>
+    text?.size == null && text?.font == null
+        ? child
+        : ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            child: FittedBox(fit: BoxFit.scaleDown, child: child),
+          );
+
 extension _PortraitSheetBuild on _KioskProductCustomizeStepScreenState {
   Widget _buildPortraitSheet(BuildContext context) {
     final KioskCustomizeTheme theme = _customizeTheme(context);
@@ -1479,10 +1489,20 @@ class _SheetImageCard extends StatelessWidget {
                     child: _VesselImage(assetImage: assetImage, image: image),
                   ),
                   SizedBox(height: KioskSheetSpacing.cardLabelGap * u),
-                  theme.optionName.block(Text(label,
-                      maxLines: 1,
-                      style: theme.optionName.over(KioskTextStyles.cardLabel(u),
-                          KioskCustomizeTheme.optionNameSize))),
+                  _capThemed(
+                    theme.optionName,
+                    // What the card has left under the photo.
+                    maxHeight: (KioskSheetSpacing.cardHeight -
+                            KioskSheetSpacing.cardPhotoHeight -
+                            KioskSheetSpacing.cardLabelGap -
+                            2 * KioskSheetSpacing.tileBorderSelected) *
+                        u,
+                    child: theme.optionName.block(Text(label,
+                        maxLines: 1,
+                        style: theme.optionName.over(
+                            KioskTextStyles.cardLabel(u),
+                            KioskCustomizeTheme.optionNameSize))),
+                  ),
                 ],
               ),
             ),
