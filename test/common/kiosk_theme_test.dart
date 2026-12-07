@@ -92,30 +92,17 @@ void main() {
     }
   });
 
-  test('landscape-only elements follow the shared ones until set', () {
-    KioskCustomizeTheme of(Map<String, dynamic> json) =>
-        KioskCustomizeTheme.fromJson(json);
-    const shared = {
-      'screen': {'bg': '#10302B'},
-      'steps': {'bg': '#F2C14E', 'text': '#010203'},
-    };
-    final t = of(shared);
-    expect(t.panelFill, const Color(0xFF10302B));
-    expect(t.quantityInk, const Color(0xFFF2C14E));
-    expect(t.quantityOnInk, const Color(0xFF010203));
-    expect(t.toJson(), shared); // followed, never stored
-
-    final own = of({
-      ...shared,
-      'panel': {'bg': '#FFFFFF'},
-      'quantity': {'bg': '#000000', 'text': '#FFFFFF'},
-    });
-    expect(own.panelFill, const Color(0xFFFFFFFF));
-    expect(own.quantityInk, const Color(0xFF000000));
-    expect(own.quantityOnInk, const Color(0xFFFFFFFF));
-
-    expect(KioskCustomizeTheme.none.panelFill, isNull);
-    expect(KioskCustomizeTheme.none.quantityInk, isNull);
-    expect(KioskCustomizeTheme.none.quantityOnInk, isNull);
+  // Saved by the first version of these screens; the rebuilt landscape has no
+  // such elements. The rest of the theme must survive.
+  test('removed panel and quantity keys are ignored', () {
+    expect(
+        KioskCustomizeTheme.fromJson({
+          'screen': {'bg': '#10302B'},
+          'panel': {'bg': '#FFFFFF'},
+          'quantity': {'bg': '#000000', 'text': '#FFFFFF'},
+        }).toJson(),
+        {
+          'screen': {'bg': '#10302B'},
+        });
   });
 }

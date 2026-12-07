@@ -453,7 +453,7 @@ void main() {
       final String body = source.substring(start, end);
       expect(body.contains('Icons.check'), isFalse);
       expect(body, contains('BoxShape.circle'));
-      expect(body, contains('color ?? Colors.black'));
+      expect(body, contains('color: Colors.black'));
     });
 
     test('a chosen add-on with no stepper moves its price to the top-right',

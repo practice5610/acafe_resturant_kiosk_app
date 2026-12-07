@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:acafe_customer/common/models/kiosk_theme.dart';
 import 'package:acafe_customer/common/responsive/kiosk_responsive.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_chrome_spec.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_navigation_helper.dart';
@@ -668,10 +667,6 @@ class KioskCheckoutButton extends StatelessWidget {
   /// not dimmed, so the customer sees work in progress rather than "disabled".
   final bool loading;
 
-  /// Kiosk theme for this button: `bg` fills it, `color` is its label (and the
-  /// outline of an unfilled one). Null = built-in look.
-  final KioskTextTheme? theme;
-
   const KioskCheckoutButton({
     super.key,
     required this.s,
@@ -680,7 +675,6 @@ class KioskCheckoutButton extends StatelessWidget {
     required this.onTap,
     this.disabledUsesFillAlpha = false,
     this.loading = false,
-    this.theme,
   });
 
   @override
@@ -688,18 +682,16 @@ class KioskCheckoutButton extends StatelessWidget {
     final bool disabled = onTap == null;
     final bool figmaDisabled = disabled && filled && disabledUsesFillAlpha;
     final double radius = KioskChromeSpec.barRadius * s;
-    final Color ink =
-        theme?.color ?? (filled ? kCheckoutButtonText : Colors.black);
-    final Color fill = theme?.bg ?? Colors.black;
+    final Color ink = filled ? kCheckoutButtonText : Colors.black;
     final double fontSize = KioskChromeSpec.barFontSize * s;
     return Opacity(
       opacity: (disabled && !figmaDisabled && !loading) ? 0.5 : 1,
       child: Material(
         color: filled
             ? (figmaDisabled
-                ? fill.withValues(alpha: 0.25)
-                : fill)
-            : (theme?.bg ?? Colors.transparent),
+                ? Colors.black.withValues(alpha: 0.25)
+                : Colors.black)
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(radius),
         clipBehavior: Clip.antiAlias,
         child: KioskTap(
@@ -712,7 +704,7 @@ class KioskCheckoutButton extends StatelessWidget {
               border: filled
                   ? null
                   : Border.all(
-                      color: theme?.color ?? Colors.black,
+                      color: Colors.black,
                       width: KioskChromeSpec.barBorderWidth(s)),
             ),
             child: loading
@@ -731,13 +723,11 @@ class KioskCheckoutButton extends StatelessWidget {
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.over(
-                        (filled ? loewExtraBold : loewBold).copyWith(
-                          fontSize: fontSize,
-                          height: 1.0,
-                          color: ink,
-                        ),
-                        KioskCustomizeTheme.buttonSize),
+                    style: (filled ? loewExtraBold : loewBold).copyWith(
+                      fontSize: fontSize,
+                      height: 1.0,
+                      color: ink,
+                    ),
                   ),
           ),
         ),
@@ -753,7 +743,6 @@ class KioskBarAction {
   final VoidCallback? onTap;
   final bool disabledUsesFillAlpha;
   final bool loading;
-  final KioskTextTheme? theme;
 
   const KioskBarAction({
     required this.label,
@@ -761,7 +750,6 @@ class KioskBarAction {
     required this.onTap,
     this.disabledUsesFillAlpha = false,
     this.loading = false,
-    this.theme,
   });
 }
 
@@ -796,7 +784,6 @@ class KioskActionBar extends StatelessWidget {
           onTap: a.onTap,
           disabledUsesFillAlpha: a.disabledUsesFillAlpha,
           loading: a.loading,
-          theme: a.theme,
         ),
       ));
     }

@@ -154,12 +154,6 @@ class KioskCustomizeTheme {
   /// [KioskSurfaceTheme.text] is the outline, radio and quantity marks.
   final KioskSurfaceTheme optionSelected;
 
-  /// Landscape only: the box behind the options.
-  final Color? panelBg;
-
-  /// Landscape only: the item's own - 1 + control.
-  final KioskSurfaceTheme quantity;
-
   final KioskTextTheme? name;
   final KioskTextTheme? description;
   final KioskTextTheme? price;
@@ -177,8 +171,6 @@ class KioskCustomizeTheme {
     this.choices = KioskSurfaceTheme.none,
     this.optionBg,
     this.optionSelected = KioskSurfaceTheme.none,
-    this.panelBg,
-    this.quantity = KioskSurfaceTheme.none,
     this.name,
     this.description,
     this.price,
@@ -192,12 +184,6 @@ class KioskCustomizeTheme {
   });
 
   static const KioskCustomizeTheme none = KioskCustomizeTheme();
-
-  // The landscape-only elements follow what portrait shows too until they get
-  // a value of their own, so a theme made in portrait is readable in landscape.
-  Color? get panelFill => panelBg ?? screenBg;
-  Color? get quantityInk => quantity.bg ?? steps.bg;
-  Color? get quantityOnInk => quantity.text ?? steps.text;
 
   // The portrait sheet's built-in size of each text, in Figma px: what a
   // stored size is measured against. Same values as KioskTextStyles.
@@ -222,8 +208,6 @@ class KioskCustomizeTheme {
       choices: surface('choices'),
       optionBg: surface('option').bg,
       optionSelected: surface('option_selected'),
-      panelBg: surface('panel').bg,
-      quantity: surface('quantity'),
       name: text('name'),
       description: text('description'),
       price: text('price'),
@@ -250,8 +234,6 @@ class KioskCustomizeTheme {
         'choices': choices,
         'option': KioskSurfaceTheme(bg: optionBg),
         'option_selected': optionSelected,
-        'panel': KioskSurfaceTheme(bg: panelBg),
-        'quantity': quantity,
       }, {
         'name': name,
         'description': description,

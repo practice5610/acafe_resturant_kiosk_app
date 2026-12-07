@@ -30,6 +30,7 @@ import '../../helpers/kiosk_layout_harness.dart';
 /// Pins the add-ons, variation, cup/can and added-to-cart screens with NO theme
 /// saved, in both orientations. The images were captured BEFORE these screens
 /// could read a theme, so a failure here means an untouched kiosk changed look.
+/// The landscape steps are the rebuilt sheet (Figma 2780:1162), from b4d93c4.
 ///
 /// Never regenerate them to make a theme change pass. Regenerate only after a
 /// deliberate redesign of the screen itself.
@@ -46,7 +47,8 @@ void main() {
 
   // [photos]: options carry a file name, which is what selects the photo grid.
   // The files themselves never load in a test, so the photo area stays blank.
-  Product buildProduct({bool photos = false}) {
+  // [extras]: that many more add-ons, to fill the chosen squares past "+N MORE".
+  Product buildProduct({bool photos = false, int extras = 0}) {
     ProductTag allergen(String tag) =>
         ProductTag(tag: tag, isAllergen: true, isKioskFilter: false);
     final List<AddOns> addOns = [
@@ -59,6 +61,8 @@ void main() {
           allergens: [allergen('Milk')]),
       AddOns(id: 3, name: 'Vanilla syrup', price: 0.9, tax: 0),
       AddOns(id: 4, name: 'Sugar free caramel syrup', price: 0, tax: 0),
+      for (int i = 0; i < extras; i++)
+        AddOns(id: 5 + i, name: 'Extra ${i + 1}', price: 0.5, tax: 0),
     ];
     return Product(
       id: 1,
@@ -105,7 +109,9 @@ void main() {
   }
 
   Future<ProductProvider> pumpCustomize(WidgetTester tester, Size viewport,
-      {bool photos = false, Map<String, dynamic>? theme}) async {
+      {bool photos = false,
+      int extras = 0,
+      Map<String, dynamic>? theme}) async {
     SharedPreferences.setMockInitialValues({
       AppConstants.kioskDeviceCategory: 'kiosk',
       AppConstants.kioskAllergenTagEnabled: true,
@@ -114,7 +120,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final dio = DioClient('http://localhost', null,
         loggingInterceptor: LoggingInterceptor(), sharedPreferences: prefs);
-    final Product product = buildProduct(photos: photos);
+    final Product product = buildProduct(photos: photos, extras: extras);
     final picks = ProductProvider(
         productRepo: ProductRepo(dioClient: dio, sharedPreferences: prefs))
       ..initData(product, null)
@@ -228,81 +234,146 @@ void main() {
     });
   });
 
-  // Portrait only: landscape draws a shimmer while loading, which never repeats.
-  testWidgets('portrait photo options, no theme', (tester) async {
+  viewports.forEach((orientation, viewport) {
+    testWidgets('$orientation photo options, no theme', (tester) async {
+      final ProductProvider picks =
+          await pumpCustomize(tester, viewport, photos: true);
+      picks.setCartVariationIndex(0, 1, buildProduct(photos: true), false);
+      await settle(tester);
+      await expectLater(find.byType(MaterialApp),
+          matchesGoldenFile('goldens/theme_none_${orientation}_photos.png'));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 6));
+    });
+  });
+
+  testWidgets('landscape "+N MORE", no theme', (tester) async {
     final ProductProvider picks =
-        await pumpCustomize(tester, viewports['portrait']!, photos: true);
-    picks.setCartVariationIndex(0, 1, buildProduct(photos: true), false);
+        await pumpCustomize(tester, viewports['landscape']!, extras: 8);
+    for (int i = 0; i < 11; i++) {
+      picks.addAddOn(true, i);
+    }
+    picks.setCartVariationIndex(0, 1, buildProduct(extras: 8), false);
     await settle(tester);
     await expectLater(find.byType(MaterialApp),
-        matchesGoldenFile('goldens/theme_none_portrait_photos.png'));
+        matchesGoldenFile('goldens/theme_none_landscape_more.png'));
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 6));
   });
 
   // ---- a saved theme --------------------------------------------------------
 
-  const Map<String, dynamic> themed = {
-    'customize': {
-      'screen': {'bg': '#10302B'},
-      'steps': {'bg': '#F2C14E', 'text': '#10302B'},
-      'choices': {'bg': '#1D4A43', 'text': '#FFFFFF'},
-      'panel': {'bg': '#173D37'},
-      'quantity': {'bg': '#F2C14E', 'text': '#10302B'},
-      'option': {'bg': '#1D4A43'},
-      'option_selected': {'bg': '#2B6A60', 'text': '#F2C14E'},
-      'name': {'font': 'ScotchDisplay', 'size': 25.2, 'color': '#FFFFFF'},
-      'description': {'color': '#D8E5E2'},
-      'price': {'color': '#F2C14E'},
-      'title': {'size': 25, 'color': '#F2C14E'},
-      'badge': {'color': '#10302B', 'bg': '#F2C14E'},
-      'helper': {'color': '#D8E5E2'},
-      'option_name': {'size': 13.8, 'color': '#FFFFFF'},
-      'option_price': {'color': '#F2C14E'},
-      'primary': {'color': '#10302B', 'bg': '#F2C14E'},
-      'secondary': {'color': '#FFFFFF', 'bg': '#1D4A43'},
-    },
-    'cart_success': {
-      'screen': {'bg': '#10302B'},
-      'title': {'size': 30, 'color': '#FFFFFF'},
-      'subtitle': {'color': '#D8E5E2'},
-      'total': {'font': 'ScotchDisplay', 'color': '#F2C14E'},
-    },
+  // What each text key styles on the variation step, and its built-in portrait
+  // size. Both orientations show the same words.
+  const Map<String, (String, double)> textKeys = {
+    'name': ('Iced Strawberry Latte', 84),
+    'description': ('Milk with strawberry, a touch of vanilla, and ice.', 50),
+    'price': ('€5.00', 68),
+    'title': ('Alternative Milk', 80),
+    'badge': ('OPTIONAL', 43.2),
+    'helper': ('Choose up to 1', 50),
+    'option_name': ('Almond', 46),
+    'option_price': ('Included', 40),
+    'primary': ('NEXT €5.00', 72),
+    'secondary': ('PREVIOUS', 72),
   };
 
   testWidgets('one saved size scales both orientations by the same ratio',
       (tester) async {
+    // How far the screen itself shrinks each text to fit: a size that has room
+    // must not change it.
+    final Map<String, double> drawn = {};
     Future<Map<String, TextStyle>> styles(
         String orientation, Map<String, dynamic>? theme) async {
       await pumpCustomize(tester, viewports[orientation]!, theme: theme);
       final out = {
-        for (final t in ['Iced Strawberry Latte', 'Alternative Milk'])
-          t: tester.widget<Text>(find.text(t)).style!,
-        'option': tester
-            .widget<Text>(
-                find.text(orientation == 'portrait' ? 'Almond' : 'ALMOND').last)
-            .style!,
+        for (final e in textKeys.entries)
+          e.key: tester.widget<Text>(find.text(e.value.$1)).style!,
       };
+      for (final e in textKeys.entries) {
+        final Finder text = find.text(e.value.$1);
+        drawn[e.key] =
+            tester.getRect(text).height / tester.getSize(text).height;
+      }
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 6));
       return out;
     }
 
+    final Map<String, dynamic> saved = {
+      'customize': {
+        for (final e in textKeys.entries)
+          e.key: {'size': e.value.$2 * 1.25 / kKioskThemeUnit},
+        'name': {
+          'font': 'ScotchDisplay',
+          'size': 84 * 1.25 / kKioskThemeUnit,
+          'color': '#F2C14E',
+        },
+      },
+    };
     for (final String orientation in viewports.keys) {
       final before = await styles(orientation, null);
-      final after = await styles(orientation, themed);
-      void ratio(String text, double saved, double builtIn) => expect(
-          after[text]!.fontSize! / before[text]!.fontSize!,
-          closeTo(saved * kKioskThemeUnit / builtIn, 0.001),
-          reason: '$orientation $text');
-      ratio('Iced Strawberry Latte', 25.2, 84);
-      ratio('Alternative Milk', 25, 80);
-      ratio('option', 13.8, 46);
-      expect(after['Iced Strawberry Latte']!.fontFamily, 'ScotchDisplay');
-      expect(after['Alternative Milk']!.color, const Color(0xFFF2C14E));
-      // An untouched property keeps the screen's own.
-      expect(after['Alternative Milk']!.fontFamily,
-          before['Alternative Milk']!.fontFamily);
+      final plain = {...drawn};
+      final after = await styles(orientation, saved);
+      for (final String key in textKeys.keys) {
+        final String reason = '$orientation $key';
+        expect(after[key]!.fontSize! / before[key]!.fontSize!,
+            closeTo(1.25, 0.001),
+            reason: reason);
+        expect(drawn[key], closeTo(plain[key]!, 0.01),
+            reason: '$reason as drawn');
+        // An untouched property keeps the screen's own.
+        if (key == 'name') continue;
+        expect(after[key]!.color, before[key]!.color, reason: reason);
+        expect(after[key]!.fontFamily, before[key]!.fontFamily, reason: reason);
+      }
+      expect(after['name']!.fontFamily, 'ScotchDisplay');
+      expect(after['name']!.color, const Color(0xFFF2C14E));
+    }
+  });
+
+  testWidgets('every colour key shows on screen in both orientations',
+      (tester) async {
+    // A colour no built-in part uses, counted in the rendered picture.
+    const String probe = '#12F0A7';
+    Future<int> pixels(Size viewport, String key, String property) async {
+      final picks = await pumpCustomize(tester, viewport, theme: {
+        'customize': {
+          key: {property: probe},
+        },
+      });
+      picks.setCartVariationIndex(0, 1, buildProduct(), false);
+      await settle(tester);
+      int count = 0;
+      await tester.runAsync(() async {
+        final image =
+            await captureImage(tester.element(find.byType(MaterialApp)));
+        final data = (await image.toByteData())!;
+        for (int i = 0; i < data.lengthInBytes; i += 4) {
+          if (data.getUint32(i) == 0x12F0A7FF) count++;
+        }
+        image.dispose();
+      });
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 6));
+      return count;
+    }
+
+    final Map<String, List<String>> keys = {
+      'screen': ['bg'],
+      'steps': ['bg', 'text'],
+      'choices': ['bg', 'text'],
+      'option': ['bg'],
+      'option_selected': ['bg', 'text'],
+      for (final k in textKeys.keys) k: ['bg', 'color'],
+    };
+    for (final v in viewports.entries) {
+      for (final k in keys.entries) {
+        for (final String property in k.value) {
+          expect(await pixels(v.value, k.key, property), greaterThan(0),
+              reason: '${v.key} ${k.key}.$property');
+        }
+      }
     }
   });
 
