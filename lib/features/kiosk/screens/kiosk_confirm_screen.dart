@@ -115,6 +115,7 @@ class _KioskConfirmScreenState extends State<KioskConfirmScreen> {
       final String orderNumber =
           rawId.isEmpty || rawId == '-1' ? '' : rawId.replaceFirst('#', '');
 
+      final KioskAuthProvider device = context.read<KioskAuthProvider>();
       await Navigator.of(context).push(KioskOrderSuccessScreen.route(
         orderNumber: orderNumber,
         customerName: name,
@@ -159,7 +160,10 @@ class _KioskConfirmScreenState extends State<KioskConfirmScreen> {
           'place_new_order',
           'Place new order',
         ).toUpperCase(),
-        closesInLabel: kioskTranslate(context, 'closes_in', 'Closes in'),
+        closesInLabel: device.thankYouTimerText.isNotEmpty
+            ? device.thankYouTimerText
+            : kioskTranslate(context, 'closes_in', 'Closes in'),
+        countdownSeconds: device.thankYouSeconds,
       ));
 
       // Providers are app-scoped — always clear, even if confirm unmounted.

@@ -211,6 +211,8 @@ class ProductRealtimeController {
       orderingExperience: event.orderingExperience,
       showImages: event.showImages,
       showCategoryImages: event.showCategoryImages,
+      thankYouSeconds: event.thankYouSeconds,
+      thankYouTimerText: event.thankYouTimerText,
       kioskMode: event.kioskMode,
       categoryColumns: event.categoryColumns,
       theme: event.theme,

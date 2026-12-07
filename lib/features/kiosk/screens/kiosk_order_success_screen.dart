@@ -33,8 +33,8 @@ const Duration _kConfirmEnter = Duration(milliseconds: 900);
 const Duration _kConfirmHold = Duration(milliseconds: 1100);
 const Duration _kThanksEnter = Duration(milliseconds: 850);
 
-/// Default length of the PLACE NEW ORDER countdown. Back Office
-/// configurability is a follow-up; callers may override.
+/// Default length of the PLACE NEW ORDER countdown. The caller passes the
+/// device's own value (Back Office, Kiosk Update).
 const int kKioskThankYouCountdownSeconds = 10;
 
 const Color _kInk = Color(0xFF0D0D0D);
@@ -845,12 +845,19 @@ class _PlaceNewOrderButton extends StatelessWidget {
                   color: KioskUI.pageBg.withValues(alpha: 0.25),
                 ),
                 SizedBox(width: m.buttonGap),
-                Text(
-                  closesInLabel,
-                  maxLines: 1,
-                  style: swiss721Light.copyWith(
-                    fontSize: m.closesInSize,
-                    color: const Color(0xFFBFBAAD),
+                // Admin can type this text: a long one shrinks, never overflows.
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: m.closesInMaxWidth),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      closesInLabel,
+                      maxLines: 1,
+                      style: swiss721Light.copyWith(
+                        fontSize: m.closesInSize,
+                        color: const Color(0xFFBFBAAD),
+                      ),
+                    ),
                   ),
                 ),
                 SizedBox(width: m.buttonGap),
@@ -1052,6 +1059,7 @@ class _SuccessMetrics {
   double get dividerWidth => px(5.6);
   double get dividerHeight => px(100.8);
   double get closesInSize => px(75.6);
+  double get closesInMaxWidth => px(700);
   double get ringSize => px(156.8);
   double get ringStroke => math.max(2, px(14));
   double get ringTextSize => px(58.8);

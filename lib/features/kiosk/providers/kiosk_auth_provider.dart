@@ -11,7 +11,7 @@ import 'package:acafe_customer/features/pos/domain/pos_category_layout.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_login_surface.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_ordering_experience.dart';
 import 'package:acafe_customer/features/realtime/device_settings_event.dart'
-    show parseCategoryColumnsMap;
+    show parseCategoryColumnsMap, parseThankYouSeconds, parseThankYouTimerText;
 import 'package:acafe_customer/helper/api_checker_helper.dart';
 import 'package:acafe_customer/helper/branch_currency.dart';
 
@@ -132,6 +132,12 @@ class KioskAuthProvider extends ChangeNotifier {
       ? PosCategoryLayout.tiles
       : kDefaultPosCategoryLayout;
 
+  /// Seconds the "Thank you" screen stays open, set by admin per device.
+  int get thankYouSeconds => kioskAuthRepo.getThankYouSeconds();
+
+  /// Admin's text beside that countdown; '' = the standard "Closes in".
+  String get thankYouTimerText => kioskAuthRepo.getThankYouTimerText();
+
   /// Per-device, per-category products-per-row overrides (categoryId ->
   /// columns), set by admin on Device Update. Empty map = no overrides, so
   /// every category keeps the kiosk's responsive default. A category absent
@@ -246,6 +252,8 @@ class KioskAuthProvider extends ChangeNotifier {
     bool? allergenTagEnabled,
     bool? showImages,
     bool? showCategoryImages,
+    int? thankYouSeconds,
+    String? thankYouTimerText,
     Map<int, int>? categoryColumns,
     KioskTheme? theme,
     bool? kioskMode,
@@ -301,6 +309,10 @@ class KioskAuthProvider extends ChangeNotifier {
         showImages != null && showImages != kioskAuthRepo.getShowImages();
     final bool showCategoryImagesChanged = showCategoryImages != null &&
         showCategoryImages != kioskAuthRepo.getShowCategoryImages();
+    final bool thankYouChanged = (thankYouSeconds != null &&
+            thankYouSeconds != kioskAuthRepo.getThankYouSeconds()) ||
+        (thankYouTimerText != null &&
+            thankYouTimerText != kioskAuthRepo.getThankYouTimerText());
     // Null = the frame did not carry it; an empty map is a real "no overrides"
     // state and must be applied so clearing every override reaches the kiosk.
     final bool categoryColumnsChanged = categoryColumns != null &&
@@ -322,6 +334,7 @@ class KioskAuthProvider extends ChangeNotifier {
         !allergenChanged &&
         !showImagesChanged &&
         !showCategoryImagesChanged &&
+        !thankYouChanged &&
         !categoryColumnsChanged &&
         !themeChanged &&
         !magicPayChanged &&
@@ -343,6 +356,8 @@ class KioskAuthProvider extends ChangeNotifier {
       allergenTagEnabled: allergenTagEnabled,
       showImages: showImages,
       showCategoryImages: showCategoryImages,
+      thankYouSeconds: thankYouSeconds,
+      thankYouTimerText: thankYouTimerText,
       categoryColumns: categoryColumns,
       theme: theme,
       kioskMode: kioskMode,
@@ -434,6 +449,8 @@ class KioskAuthProvider extends ChangeNotifier {
       showCategoryImages: device.containsKey('show_category_images')
           ? device['show_category_images'] == true
           : null,
+      thankYouSeconds: parseThankYouSeconds(device),
+      thankYouTimerText: parseThankYouTimerText(device),
       // Absent key = older server; leave the local map alone. Present (incl.
       // {}) = authoritative, so clearing overrides in admin reaches the kiosk.
       categoryColumns: device.containsKey('category_columns')
@@ -557,6 +574,8 @@ class KioskAuthProvider extends ChangeNotifier {
         showCategoryImages: device.containsKey('show_category_images')
             ? device['show_category_images'] == true
             : null,
+        thankYouSeconds: parseThankYouSeconds(device),
+        thankYouTimerText: parseThankYouTimerText(device),
         categoryColumns: device.containsKey('category_columns')
             ? parseCategoryColumnsMap(device['category_columns'])
             : null,
@@ -624,6 +643,8 @@ class KioskAuthProvider extends ChangeNotifier {
           showCategoryImages: device.containsKey('show_category_images')
               ? device['show_category_images'] == true
               : null,
+          thankYouSeconds: parseThankYouSeconds(device),
+          thankYouTimerText: parseThankYouTimerText(device),
           categoryColumns: device.containsKey('category_columns')
               ? parseCategoryColumnsMap(device['category_columns'])
               : null,

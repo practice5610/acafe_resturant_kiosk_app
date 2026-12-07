@@ -81,7 +81,7 @@ void main() {
     expect(find.text('Scan for your receipt'), findsOneWidget);
     expect(find.text('No paper receipt is printed'), findsOneWidget);
     expect(find.text('PLACE NEW ORDER'), findsOneWidget);
-    expect(find.text('30'), findsOneWidget);
+    expect(find.text('10'), findsOneWidget);
   });
 
   testWidgets('countdown ticks down and auto-leaves at zero', (tester) async {

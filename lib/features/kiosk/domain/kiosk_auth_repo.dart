@@ -8,6 +8,7 @@ import 'package:acafe_customer/data/datasource/remote/exception/api_error_handle
 import 'package:acafe_customer/common/models/api_response_model.dart';
 import 'package:acafe_customer/common/models/kiosk_theme.dart';
 import 'package:acafe_customer/helper/branch_currency.dart';
+import 'package:acafe_customer/features/realtime/device_settings_event.dart';
 import 'package:acafe_customer/utill/app_constants.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -89,6 +90,9 @@ class KioskAuthRepo {
     bool? allergenTagEnabled,
     bool? showImages,
     bool? showCategoryImages,
+    int? thankYouSeconds,
+    // null = not reported; '' = reported as none (standard text).
+    String? thankYouTimerText,
     Map<int, int>? categoryColumns,
     KioskTheme? theme,
     bool? kioskMode,
@@ -153,6 +157,14 @@ class KioskAuthRepo {
     if (showCategoryImages != null) {
       await sharedPreferences.setBool(
           AppConstants.kioskShowCategoryImages, showCategoryImages);
+    }
+    if (thankYouSeconds != null) {
+      await sharedPreferences.setInt(
+          AppConstants.kioskThankYouSeconds, thankYouSeconds);
+    }
+    if (thankYouTimerText != null) {
+      await sharedPreferences.setString(
+          AppConstants.kioskThankYouTimerText, thankYouTimerText);
     }
     if (categoryColumns != null) {
       await _writeCategoryColumns(categoryColumns);
@@ -253,6 +265,15 @@ class KioskAuthRepo {
   /// (or any missing value) keeps the simple text rail; the tiles are opt-in.
   bool getShowCategoryImages() =>
       sharedPreferences.getBool(AppConstants.kioskShowCategoryImages) ?? false;
+
+  /// Seconds the "Thank you" screen stays open.
+  int getThankYouSeconds() =>
+      sharedPreferences.getInt(AppConstants.kioskThankYouSeconds) ??
+      kThankYouSecondsDefault;
+
+  /// Admin's text beside that countdown; '' = the standard "Closes in".
+  String getThankYouTimerText() =>
+      sharedPreferences.getString(AppConstants.kioskThankYouTimerText) ?? '';
 
   /// Per-device, per-category products-per-row overrides (categoryId ->
   /// columns), set by admin on Device Update. Defaults to an empty map so a
@@ -399,6 +420,8 @@ class KioskAuthRepo {
     await sharedPreferences.remove(AppConstants.kioskAllergenTagEnabled);
     await sharedPreferences.remove(AppConstants.kioskShowImages);
     await sharedPreferences.remove(AppConstants.kioskShowCategoryImages);
+    await sharedPreferences.remove(AppConstants.kioskThankYouSeconds);
+    await sharedPreferences.remove(AppConstants.kioskThankYouTimerText);
     await sharedPreferences.remove(AppConstants.kioskCategoryColumns);
     await sharedPreferences.remove(AppConstants.kioskTheme);
     await sharedPreferences.remove(AppConstants.kioskMagicPayPoiDeviceId);

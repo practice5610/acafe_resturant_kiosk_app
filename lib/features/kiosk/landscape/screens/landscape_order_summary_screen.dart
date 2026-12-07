@@ -133,6 +133,7 @@ class _LandscapeOrderSummaryScreenState
       final String orderNumber =
           rawId.isEmpty || rawId == '-1' ? '' : rawId.replaceFirst('#', '');
 
+      final KioskAuthProvider device = context.read<KioskAuthProvider>();
       await Navigator.of(context).push(LandscapeOrderSuccessScreen.route(
         orderNumber: orderNumber,
         customerName: name,
@@ -150,6 +151,8 @@ class _LandscapeOrderSummaryScreenState
             'Open it on your phone and follow your order live.'),
         placeNewOrderLabel:
             kioskTranslate(context, 'place_new_order', 'Place new order').toUpperCase(),
+        timerText: device.thankYouTimerText,
+        countdownSeconds: device.thankYouSeconds,
       ));
 
       endKioskCustomerSession(

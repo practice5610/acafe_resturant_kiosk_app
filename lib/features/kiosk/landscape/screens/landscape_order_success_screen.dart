@@ -37,6 +37,10 @@ class LandscapeOrderSuccessScreen extends StatefulWidget {
   final String receiptHeadline;
   final String receiptSubtitle;
   final String placeNewOrderLabel;
+
+  /// Admin's text beside the countdown. The landscape design has none, so
+  /// empty (the default) shows the ring alone.
+  final String timerText;
   final int countdownSeconds;
 
   const LandscapeOrderSuccessScreen({
@@ -50,6 +54,7 @@ class LandscapeOrderSuccessScreen extends StatefulWidget {
     this.receiptHeadline = 'Scan for your receipt',
     this.receiptSubtitle = 'Open it on your phone and follow your order live.',
     this.placeNewOrderLabel = 'PLACE NEW ORDER',
+    this.timerText = '',
     this.countdownSeconds = kLandscapeThankYouCountdownSeconds,
   });
 
@@ -63,6 +68,7 @@ class LandscapeOrderSuccessScreen extends StatefulWidget {
     String receiptHeadline = 'Scan for your receipt',
     String receiptSubtitle = 'Open it on your phone and follow your order live.',
     String placeNewOrderLabel = 'PLACE NEW ORDER',
+    String timerText = '',
     int countdownSeconds = kLandscapeThankYouCountdownSeconds,
   }) {
     return PageRouteBuilder<void>(
@@ -78,6 +84,7 @@ class LandscapeOrderSuccessScreen extends StatefulWidget {
         receiptHeadline: receiptHeadline,
         receiptSubtitle: receiptSubtitle,
         placeNewOrderLabel: placeNewOrderLabel,
+        timerText: timerText,
         countdownSeconds: countdownSeconds,
       ),
       transitionsBuilder: (_, animation, __, child) => FadeTransition(
@@ -245,6 +252,7 @@ class _LandscapeOrderSuccessScreenState
                     child: _PlaceNewOrderButton(
                       s: s,
                       label: widget.placeNewOrderLabel,
+                      timerText: widget.timerText,
                       secondsLeft: _secondsLeft,
                       totalSeconds: widget.countdownSeconds,
                       onTap: _leave,
@@ -380,12 +388,14 @@ class _ReceiptCard extends StatelessWidget {
 class _PlaceNewOrderButton extends StatelessWidget {
   final double s;
   final String label;
+  final String timerText;
   final int secondsLeft;
   final int totalSeconds;
   final VoidCallback onTap;
   const _PlaceNewOrderButton({
     required this.s,
     required this.label,
+    required this.timerText,
     required this.secondsLeft,
     required this.totalSeconds,
     required this.onTap,
@@ -418,6 +428,17 @@ class _PlaceNewOrderButton extends StatelessWidget {
               ),
               if (totalSeconds > 0) ...[
                 SizedBox(width: 20 * s),
+                if (timerText.isNotEmpty) ...[
+                  Text(
+                    timerText,
+                    maxLines: 1,
+                    style: swiss721Light.copyWith(
+                        fontSize: 16 * s,
+                        height: 1.0,
+                        color: const Color(0xFFBFBAAD)),
+                  ),
+                  SizedBox(width: 12 * s),
+                ],
                 SizedBox(
                   width: 42 * s,
                   height: 42 * s,

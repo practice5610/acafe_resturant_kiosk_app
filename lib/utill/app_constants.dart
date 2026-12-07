@@ -216,6 +216,8 @@ class AppConstants {
   static const String kioskAllergenTagEnabled = 'kiosk_allergen_tag_enabled';
   static const String kioskShowImages = 'kiosk_show_images';
   static const String kioskShowCategoryImages = 'kiosk_show_category_images';
+  static const String kioskThankYouSeconds = 'kiosk_thank_you_seconds';
+  static const String kioskThankYouTimerText = 'kiosk_thank_you_timer_text';
   static const String kioskCategoryColumns = 'kiosk_category_columns';
   static const String kioskTheme = 'kiosk_theme';
   /// This device's MagicPay terminal (POI) id, from the device payload. Absent

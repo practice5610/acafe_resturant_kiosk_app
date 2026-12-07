@@ -32,6 +32,30 @@ Map<int, int> parseCategoryColumnsMap(dynamic raw) {
   return result;
 }
 
+/// The "Thank you" countdown until an admin sets another one, and the range
+/// the kiosk honours. Mirrors the backend's `Device::THANK_YOU_SECONDS_*`.
+const int kThankYouSecondsDefault = 10;
+const int kThankYouSecondsMin = 3;
+const int kThankYouSecondsMax = 300;
+
+/// `thank_you_seconds` from a device payload. Null when absent (older server)
+/// or unusable: leave the local value alone.
+int? parseThankYouSeconds(Map device) {
+  final int? seconds = int.tryParse('${device['thank_you_seconds']}');
+  return seconds != null &&
+          seconds >= kThankYouSecondsMin &&
+          seconds <= kThankYouSecondsMax
+      ? seconds
+      : null;
+}
+
+/// `thank_you_timer_text` from a device payload. Absent key = null (older
+/// server: leave the local value); present but null/blank = '' (standard text).
+String? parseThankYouTimerText(Map device) =>
+    device.containsKey('thank_you_timer_text')
+        ? (device['thank_you_timer_text']?.toString() ?? '').trim()
+        : null;
+
 /// One `device.settings.changed` frame: the back-office settings of THIS kiosk,
 /// pushed the moment an admin saves the Device Update form.
 ///
@@ -58,6 +82,11 @@ class DeviceSettingsEvent {
   /// layout). Null when the frame did not carry it (older server build) --
   /// "leave the local value alone", not "turn tiles off".
   final bool? showCategoryImages;
+
+  /// The "Thank you" screen's countdown. Null = not in the frame; an empty
+  /// text IS applied and brings the standard "Closes in" back.
+  final int? thankYouSeconds;
+  final String? thankYouTimerText;
 
   /// A POS till serving as a kiosk. Null when the frame did not carry it
   /// (older server build): leave the local mode alone rather than read it as
@@ -88,6 +117,8 @@ class DeviceSettingsEvent {
     this.name = '',
     this.showImages,
     this.showCategoryImages,
+    this.thankYouSeconds,
+    this.thankYouTimerText,
     this.kioskMode,
     this.categoryColumns,
     this.theme,
@@ -122,6 +153,8 @@ class DeviceSettingsEvent {
       showCategoryImages: json.containsKey('show_category_images')
           ? json['show_category_images'] == true
           : null,
+      thankYouSeconds: parseThankYouSeconds(json),
+      thankYouTimerText: parseThankYouTimerText(json),
       kioskMode:
           json.containsKey('kiosk_mode') ? json['kiosk_mode'] == true : null,
       categoryColumns: json.containsKey('category_columns')
