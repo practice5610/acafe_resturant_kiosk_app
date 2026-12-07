@@ -6,14 +6,14 @@ import 'package:provider/single_child_widget.dart';
 
 import '../../helpers/kiosk_layout_harness.dart';
 
-/// The login screen is a photo plus a form sized from the screen: side by side
-/// in landscape, photo above form in portrait. These tests hold that contract
-/// at the viewports the kiosk actually ships on.
+/// The login screen is one card, sized from the screen and centred on it in
+/// both orientations. These tests hold that contract at the viewports the kiosk
+/// actually ships on.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late List<SingleChildWidget> withAuth;
-  final Finder photo = find.byKey(const ValueKey('kioskLoginPhoto'));
+  final Finder card = find.byKey(const ValueKey('kioskLoginCard'));
   final Finder form = find.byKey(const ValueKey('kioskLoginForm'));
 
   setUpAll(() async {
@@ -32,48 +32,24 @@ void main() {
       .ancestor(of: find.text('LOGIN'), matching: find.byType(SizedBox))
       .first);
 
-  void expectFormOnScreen(WidgetTester tester, Size size) {
-    final Rect rect = tester.getRect(form);
-    expect(rect.top, greaterThanOrEqualTo(0));
-    expect(rect.left, greaterThanOrEqualTo(16));
-    expect(rect.right, lessThanOrEqualTo(size.width - 16));
-    expect(rect.bottom, lessThanOrEqualTo(size.height));
-    expect(buttonRect(tester).height, greaterThanOrEqualTo(48));
-  }
-
   for (final size in const [
     Size(375, 812), // narrow browser window
     Size(500, 800), // small desktop browser window
     Size(800, 1280), // portrait tablet kiosk
     Size(1080, 1920), // production kiosk panel
-  ]) {
-    testWidgets('portrait $size: photo fills the space above the form',
-        (tester) async {
-      await open(tester, size);
-      final Rect photoRect = tester.getRect(photo);
-      expect(photoRect.topLeft, Offset.zero);
-      expect(photoRect.width, size.width);
-      expect(photoRect.height, greaterThan(size.height * 0.3));
-      expect(tester.getRect(form).top, greaterThan(photoRect.bottom));
-      expect(tester.getRect(form).center.dx, closeTo(size.width / 2, 1));
-      expectFormOnScreen(tester, size);
-    });
-  }
-
-  for (final size in const [
     Size(1024, 600), // short window
     Size(1280, 800), // landscape kiosk
     Size(1920, 1080), // large POS monitor
   ]) {
-    testWidgets('landscape $size: photo is the left half, form centred right',
+    testWidgets('$size: the card is centred and fully on screen',
         (tester) async {
       await open(tester, size);
-      expect(tester.getRect(photo),
-          Rect.fromLTWH(0, 0, size.width / 2, size.height));
-      final Rect formRect = tester.getRect(form);
-      expect(formRect.center.dx, closeTo(size.width * 0.75, 1));
-      expect(formRect.center.dy, closeTo(size.height / 2, 1));
-      expectFormOnScreen(tester, size);
+      final Rect rect = tester.getRect(card);
+      expect(rect.center.dx, closeTo(size.width / 2, 1));
+      expect(rect.center.dy, closeTo(size.height / 2, 1));
+      expect(rect.left, greaterThanOrEqualTo(16));
+      expect(rect.top, greaterThanOrEqualTo(16));
+      expect(buttonRect(tester).height, greaterThanOrEqualTo(48));
     });
   }
 
@@ -85,11 +61,11 @@ void main() {
     expect(tester.getSize(form).width, greaterThan(540));
   });
 
-  testWidgets('keyboard shrinks the photo, not the form', (tester) async {
+  testWidgets('keyboard re-centres the card without resizing it',
+      (tester) async {
     const Size size = Size(800, 1280);
     await open(tester, size);
     final Size before = tester.getSize(form);
-    final double photoBefore = tester.getSize(photo).height;
 
     // The harness pins its own MediaQuery, so the keyboard is raised there.
     await tester.pumpWidget(MultiProvider(
@@ -106,7 +82,7 @@ void main() {
 
     expectNoOverflow(tester, size);
     expect(tester.getSize(form), before);
-    expect(tester.getSize(photo).height, closeTo(photoBefore - 400, 1));
+    expect(tester.getRect(card).center.dy, closeTo((size.height - 400) / 2, 1));
     expect(buttonRect(tester).bottom, lessThanOrEqualTo(size.height - 400));
   });
 

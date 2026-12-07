@@ -44,11 +44,11 @@ void main() {
 
     test('each surface has its own subtitle', () {
       expect(KioskLoginSurface.pos.hint,
-          'Sign in once to bind this POS to its branch.');
+          'Sign in once to link this POS to its branch.');
       expect(KioskLoginSurface.kiosk.hint,
-          'Sign in once to bind this kiosk to its branch.');
+          'Sign in once to link this kiosk to its branch.');
       expect(KioskLoginSurface.device.hint,
-          'Sign in once to bind this device to its branch.');
+          'Sign in once to link this device to its branch.');
     });
   });
 

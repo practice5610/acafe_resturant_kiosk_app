@@ -50,8 +50,8 @@ enum KioskLoginSurface {
 
   /// The login card's subtitle.
   String get hint => switch (this) {
-        kiosk => 'Sign in once to bind this kiosk to its branch.',
-        pos => 'Sign in once to bind this POS to its branch.',
-        device => 'Sign in once to bind this device to its branch.',
+        kiosk => 'Sign in once to link this kiosk to its branch.',
+        pos => 'Sign in once to link this POS to its branch.',
+        device => 'Sign in once to link this device to its branch.',
       };
 }

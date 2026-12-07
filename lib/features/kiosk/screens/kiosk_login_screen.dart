@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:acafe_customer/common/models/response_model.dart';
 import 'package:acafe_customer/features/category/providers/category_provider.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_intro_image.dart';
@@ -11,59 +12,61 @@ import 'package:acafe_customer/features/kiosk/screens/kiosk_checkout_widgets.dar
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_ui.dart';
 import 'package:acafe_customer/helper/router_helper.dart';
+import 'package:acafe_customer/theme/brand_colors.dart';
 import 'package:acafe_customer/theme/text_legibility.dart';
 import 'package:acafe_customer/utill/styles.dart';
 import 'package:provider/provider.dart';
 
-/// One-time device login: the welcome screen's pour photo, edge to edge, beside
-/// the form in landscape and above it in portrait.
+/// One-time device login: a single card in the middle of the screen, in both
+/// orientations.
 ///
-/// The form is sized from the screen ([_LoginMetrics]), so it keeps the same
-/// proportions on a small browser window and a 1080x1920 kiosk panel. When room
-/// runs out (short window, keyboard up) the portrait photo gives way first; the
-/// form scrolls only once it cannot fit by itself.
+/// The card is sized from the screen ([_LoginMetrics]), so it keeps the same
+/// proportions on a small browser window and a 1080x1920 kiosk panel. With the
+/// keyboard up it centres in the space left, and scrolls only once it no longer
+/// fits.
 ///
 /// After a successful login the device is bound to its branch and goes to the
 /// Intro.
 
-const Color _kFieldBg = Color(0xFFFFFDF8);
+const Color _kCardBg = Color(0xFFFFFDF8);
+const Color _kFieldBg = kCheckoutFieldBg;
 const Color _kFieldBorder = Color(0xFFDDD4BA);
 
-/// Backdrop of the pour photo, shown until the artwork has decoded.
-const Color _kPhotoBg = Color(0xFFEDEBF3);
+const String _kLogoSvg = 'assets/svg/kiosk_portrait_logo.svg';
 
-/// Every size on the login form, derived from the whole screen. The keyboard
-/// does not change the screen size, so opening it never resizes or flips the
-/// layout.
+/// Every size on the login card, derived from the whole screen. The keyboard
+/// does not change the screen size, so opening it never resizes the card.
 class _LoginMetrics {
-  /// Photo beside the form; otherwise above it.
-  final bool landscape;
-
   /// 1.0 on an 800x1280 / 1280x800 tablet.
   final double scale;
 
-  const _LoginMetrics._(this.landscape, this.scale);
+  /// Space between the card's edge and the form.
+  final double cardPadding;
+
+  const _LoginMetrics._(this.scale, this.cardPadding);
 
   factory _LoginMetrics.of(Size screen) {
-    final bool landscape = screen.width > screen.height && screen.width >= 700;
-    final double fit = landscape
-        ? math.min(screen.width / 1280, screen.height / 800)
-        : math.min(screen.width / 800, screen.height / 1280);
-    return _LoginMetrics._(landscape, fit.clamp(0.85, 2.2));
+    final double fit =
+        math.min(screen.shortestSide / 800, screen.longestSide / 1280);
+    final double scale = fit.clamp(0.85, 2.2);
+    return _LoginMetrics._(scale, math.min(44 * scale, screen.width * 0.065));
   }
 
-  double get formWidth => 420 * scale;
-  double get gutter => 28 * scale;
+  double get cardWidth => 420 * scale + cardPadding * 2;
+  double get cardRadius => 28 * scale;
+
+  /// Least space between the card and the screen edge.
+  double get margin => 20 * scale;
 
   /// Fields and button. 48 is the smallest comfortable touch target.
   double get controlHeight => math.max(48, 56 * scale);
   double get radius => 14 * scale;
   double get icon => math.max(20, 21 * scale);
 
-  double get wordmark => 40 * scale;
-  double get title => 22 * scale;
+  double get logoWidth => 148 * scale;
+  double get title => 26 * scale;
   double get body => math.max(14, 15 * scale);
-  double get label => math.max(12, 12.5 * scale);
+  double get label => math.max(14, 14 * scale);
 
   /// Never under 16: iOS Safari zooms the page when a smaller input is focused.
   double get input => math.max(16, 16.5 * scale);
@@ -91,9 +94,6 @@ class _KioskLoginScreenState extends State<KioskLoginScreen>
   late final Animation<double> _entranceCurve =
       CurvedAnimation(parent: _entrance, curve: Curves.easeOutCubic);
 
-  /// Keeps the fields (and the focused one) alive when the device is rotated.
-  final GlobalKey _formKey = GlobalKey();
-
   final TextEditingController _usernameController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final FocusNode _usernameFocus = FocusNode();
@@ -112,8 +112,7 @@ class _KioskLoginScreenState extends State<KioskLoginScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // The same artwork is this screen's photo and the next screen's background,
-    // so login → intro hits Flutter's image cache.
+    // The next screen's background, decoded while staff type.
     if (!_introWarmStarted) {
       _introWarmStarted = true;
       KioskIntroImage.warm(context);
@@ -170,69 +169,52 @@ class _KioskLoginScreenState extends State<KioskLoginScreen>
   Widget build(BuildContext context) {
     final _LoginMetrics m = _LoginMetrics.of(MediaQuery.sizeOf(context));
     return Scaffold(
-      // Keyboard shrinks the body; the photo, then the scroll view, absorb it.
+      // Keyboard shrinks the body; the card re-centres, then scrolls.
       resizeToAvoidBottomInset: true,
       backgroundColor: KioskUI.pageBg,
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final Widget photo = _LoginPhoto(
-            entrance: _entranceCurve,
-            // Keeps the cup's lettering and the pink swirl below it in the crop.
-            alignment: Alignment(0, m.landscape ? 0.6 : 0.45),
-          );
-          if (m.landscape) {
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: photo),
-                Expanded(child: Center(child: _formPane(m))),
-              ],
-            );
-          }
-          // The form takes the height it needs and the photo fills the rest.
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: photo),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: constraints.maxHeight),
-                child: _formPane(m),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _formPane(_LoginMetrics m) {
-    return SafeArea(
-      key: _formKey,
-      top: m.landscape,
-      left: !m.landscape,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.symmetric(
-          horizontal: m.gutter,
-          vertical: m.gap(36),
-        ),
+      body: SafeArea(
         child: Center(
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: m.formWidth),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(m.margin),
             child: FadeTransition(
               opacity: _entranceCurve,
               child: SlideTransition(
                 position: Tween<Offset>(
-                  begin: const Offset(0, 0.04),
+                  begin: const Offset(0, 0.03),
                   end: Offset.zero,
                 ).animate(_entranceCurve),
-                child: Consumer<KioskAuthProvider>(
-                  builder: (context, provider, _) => _form(provider, m),
-                ),
+                child: _card(m),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _card(_LoginMetrics m) {
+    return Container(
+      key: const ValueKey('kioskLoginCard'),
+      width: m.cardWidth,
+      padding: EdgeInsets.symmetric(
+        horizontal: m.cardPadding,
+        vertical: m.gap(44),
+      ),
+      decoration: BoxDecoration(
+        color: _kCardBg,
+        borderRadius: BorderRadius.circular(m.cardRadius),
+        border: Border.all(color: BrandColors.cardBorder),
+        // Warm brown rather than grey, so it stays clean on the cream page.
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF5C4A1E).withValues(alpha: 0.10),
+            blurRadius: m.gap(48),
+            offset: Offset(0, m.gap(20)),
+          ),
+        ],
+      ),
+      child: Consumer<KioskAuthProvider>(
+        builder: (context, provider, _) => _form(provider, m),
       ),
     );
   }
@@ -246,34 +228,37 @@ class _KioskLoginScreenState extends State<KioskLoginScreen>
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Center(
+          child: SvgPicture.asset(
+            _kLogoSvg,
+            width: m.logoWidth,
+            semanticsLabel: 'A/CAFÉ',
+          ),
+        ),
+        SizedBox(height: m.gap(24)),
         Text(
-          'A/CAFÉ',
-          maxLines: 1,
-          style: loewExtraBold.copyWith(
-            fontSize: m.wordmark,
-            letterSpacing: m.gap(1.5),
-            height: 1.1,
+          surface.title,
+          textAlign: TextAlign.center,
+          style: loewBold.copyWith(
+            fontSize: m.title,
+            height: 1.15,
             color: Colors.black,
           ),
         ),
-        SizedBox(height: m.gap(18)),
-        Text(
-          surface.title,
-          style: loewMedium.copyWith(fontSize: m.title, color: Colors.black),
-        ),
-        SizedBox(height: m.gap(6)),
+        SizedBox(height: m.gap(8)),
         Text(
           surface.hint,
+          textAlign: TextAlign.center,
           style: loewRegular.copyWith(
             fontSize: m.body,
             height: 1.35,
             color: TextTones.secondary,
           ),
         ),
-        SizedBox(height: m.gap(28)),
+        SizedBox(height: m.gap(32)),
         _LoginField(
           metrics: m,
-          label: 'USERNAME',
+          label: 'Username',
           hint: 'Enter username',
           icon: Icons.person_outline,
           controller: _usernameController,
@@ -290,8 +275,8 @@ class _KioskLoginScreenState extends State<KioskLoginScreen>
         SizedBox(height: m.gap(18)),
         _LoginField(
           metrics: m,
-          label: 'PASSWORD',
-          hint: '••••••••',
+          label: 'Password',
+          hint: 'Enter password',
           icon: Icons.lock_outline,
           controller: _passwordController,
           focusNode: _passwordFocus,
@@ -327,36 +312,6 @@ class _KioskLoginScreenState extends State<KioskLoginScreen>
           onTap: _submit,
         ),
       ],
-    );
-  }
-}
-
-/// The welcome artwork, filling its pane and easing back to rest on entrance.
-class _LoginPhoto extends StatelessWidget {
-  final Animation<double> entrance;
-  final Alignment alignment;
-  const _LoginPhoto({required this.entrance, required this.alignment});
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRect(
-      key: const ValueKey('kioskLoginPhoto'),
-      child: ColoredBox(
-        color: _kPhotoBg,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 1.05, end: 1).animate(entrance),
-          child: Image(
-            image: KioskIntroImage.provider,
-            fit: BoxFit.cover,
-            width: double.infinity,
-            height: double.infinity,
-            alignment: alignment,
-            filterQuality: FilterQuality.medium,
-            excludeFromSemantics: true,
-            errorBuilder: (_, __, ___) => const SizedBox.expand(),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -402,11 +357,7 @@ class _LoginField extends StatelessWidget {
       children: [
         Text(
           label,
-          style: loewExtraBold.copyWith(
-            fontSize: m.label,
-            letterSpacing: 1,
-            color: Colors.black,
-          ),
+          style: loewMedium.copyWith(fontSize: m.label, color: Colors.black),
         ),
         SizedBox(height: m.gap(8)),
         // The whole field focuses the input, not just the line of text.
@@ -444,7 +395,7 @@ class _LoginField extends StatelessWidget {
             },
             child: Row(
               children: [
-                Icon(icon, color: Colors.black, size: m.icon),
+                Icon(icon, color: TextTones.secondary, size: m.icon),
                 SizedBox(width: m.gap(12)),
                 Expanded(
                   child: TextField(
