@@ -3,7 +3,6 @@ import 'package:acafe_customer/features/kiosk/widgets/kiosk_discard_guard.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:acafe_customer/common/models/cart_model.dart';
@@ -47,6 +46,8 @@ import 'package:acafe_customer/features/kiosk/providers/kiosk_auth_provider.dart
 import 'package:acafe_customer/features/category/providers/category_provider.dart';
 import 'package:acafe_customer/features/kiosk/landscape/kiosk_orientation.dart';
 import 'package:acafe_customer/features/kiosk/landscape/landscape_metrics.dart';
+import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_popup.dart';
+import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_remove_item_dialog.dart';
 import 'package:acafe_customer/features/kiosk/theme/kiosk_tokens.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_trimmed_image.dart';
 import 'package:provider/provider.dart';
@@ -59,13 +60,14 @@ part 'kiosk_product_customize_step_flow.dart';
 part 'kiosk_customize_portrait_sheet.dart';
 part 'kiosk_customize_choices_popup.dart';
 
-// The landscape-orientation redesign (Figma egyp8Y2o5BtoJLo8SrcWrX, nodes
-// 2305:4605/4681/4892) is ALSO a `part` of this library, for the same reason:
+// The landscape-orientation sheet (Figma egyp8Y2o5BtoJLo8SrcWrX, section
+// 2780:1162) is ALSO a `part` of this library, for the same reason:
 // it reuses the section widgets, the colour/border tokens and the
 // [_KioskCustomizeActions] validation mixin below rather than re-deriving any
 // of it. See [classifyKioskLayout] in [_openKioskCustomizeNow] for which
 // screen a given window actually gets.
 part '../landscape/kiosk_product_customize_landscape.dart';
+part '../landscape/kiosk_customize_landscape_choices.dart';
 
 // Shared section split lives in [KioskCustomizeSections] so POS can reuse it.
 
@@ -469,8 +471,8 @@ Future<void> _openKioskCustomizeNow(BuildContext context, Product product,
       ProductHelper.effectiveVariations(product)?.length ?? 0);
 
   // THE LANDSCAPE SWITCH. A window at least as wide as it is tall gets its own
-  // redesigned customize flow (Figma egyp8Y2o5BtoJLo8SrcWrX, nodes
-  // 2305:4605/4681/4892) regardless of the A/B Ordering Experience setting
+  // customize sheet (Figma egyp8Y2o5BtoJLo8SrcWrX, section 2780:1162)
+  // regardless of the A/B Ordering Experience setting
   // below — landscape has exactly one flow, not two, because the whole point
   // of the redesign is the fixed product-identity column beside the question
   // card, which neither Version A nor Version B's single scrolling/step
@@ -478,9 +480,9 @@ Future<void> _openKioskCustomizeNow(BuildContext context, Product product,
   if (classifyKioskLayout(MediaQuery.sizeOf(context)) ==
       KioskLayoutMode.landscape) {
     return Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+      _LandscapeCustomizeRoute<void>(
         builder: (_) => KioskDiscardGuard(
-          confirm: (context) => showKioskDiscardChoicesDialog(context,
+          confirm: (context) => showLandscapeRemoveItemDialog(context,
               productName: product.name ?? ''),
           child: KioskProductCustomizeLandscapeScreen(
             product: product,

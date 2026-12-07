@@ -963,5 +963,12 @@
   "magicpay_staff_title": "Please ask a member of staff",
   "magicpay_payment_taken": "Payment taken – finishing your order",
   "magicpay_finishing_order": "Your payment went through. Tap Retry to finish your order.",
-  "magicpay_canceling": "Cancelling…"
+  "magicpay_canceling": "Cancelling…",
+  "landscape_choose_one": "Kies 1",
+  "landscape_choose_as_many": "Kies er zoveel je wilt. Elke portie wordt in rekening gebracht.",
+  "landscape_add_to_order": "Toevoegen aan bestelling",
+  "landscape_remove_item_title": "Dit item verwijderen?",
+  "landscape_remove_item_body": "Je keuzes voor {product} gaan verloren.",
+  "landscape_remove_item_confirm": "VERWIJDEREN",
+  "landscape_remove_item_keep": "ITEM BEHOUDEN"
 }

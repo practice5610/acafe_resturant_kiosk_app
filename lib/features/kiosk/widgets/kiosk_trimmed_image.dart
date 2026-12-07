@@ -43,6 +43,10 @@ class KioskTrimmedImage extends StatefulWidget {
   /// What fills the box until then. Only used with [reveal].
   final Widget pending;
 
+  /// Optional. Called when this photo's bounds have just been read, so a
+  /// parent that lays itself out by [visibleAspect] can rebuild.
+  final VoidCallback? onMeasured;
+
   const KioskTrimmedImage({
     super.key,
     required this.image,
@@ -51,7 +55,15 @@ class KioskTrimmedImage extends StatefulWidget {
     this.filterQuality = FilterQuality.low,
     this.reveal,
     this.pending = const SizedBox.shrink(),
+    this.onMeasured,
   });
+
+  /// Width / height of the visible photo; null until it has been measured.
+  static double? visibleAspect(String url) {
+    final _Bounds? b = _cache[url];
+    if (b == null || b.b <= b.t) return null;
+    return (b.r - b.l) * b.aspect / (b.b - b.t);
+  }
 
   /// url → bounds (null = could not be read; use plain contain).
   static final Map<String, _Bounds?> _cache = <String, _Bounds?>{};
@@ -117,7 +129,10 @@ class _KioskTrimmedImageState extends State<KioskTrimmedImage> {
         _measure(img).then((bounds) {
           img.dispose();
           KioskTrimmedImage._cache[url] = bounds;
-          if (mounted && widget.image == url) setState(() {});
+          if (mounted && widget.image == url) {
+            setState(() {});
+            widget.onMeasured?.call();
+          }
         });
         _stop();
       },

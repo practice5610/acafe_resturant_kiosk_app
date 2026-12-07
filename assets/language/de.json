@@ -963,5 +963,12 @@
   "magicpay_staff_title": "Please ask a member of staff",
   "magicpay_payment_taken": "Payment taken – finishing your order",
   "magicpay_finishing_order": "Your payment went through. Tap Retry to finish your order.",
-  "magicpay_canceling": "Cancelling…"
+  "magicpay_canceling": "Cancelling…",
+  "landscape_choose_one": "Wähle 1",
+  "landscape_choose_as_many": "Wähle so viele du möchtest. Jede Portion wird berechnet.",
+  "landscape_add_to_order": "Zur Bestellung hinzufügen",
+  "landscape_remove_item_title": "Diesen Artikel entfernen?",
+  "landscape_remove_item_body": "Deine Auswahl für {product} geht verloren.",
+  "landscape_remove_item_confirm": "ENTFERNEN",
+  "landscape_remove_item_keep": "ARTIKEL BEHALTEN"
 }

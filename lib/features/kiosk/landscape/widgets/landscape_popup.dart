@@ -115,7 +115,10 @@ class LandscapePopupCard extends StatelessWidget {
 
   /// Design-scale gap between [child] and the card's bottom edge.
   final double bottomPadding;
-  final VoidCallback onClose;
+
+  /// Null draws no close button, for a pop-up whose own buttons are the only
+  /// way out (besides the scrim).
+  final VoidCallback? onClose;
   final Widget child;
 
   const LandscapePopupCard({
@@ -125,7 +128,7 @@ class LandscapePopupCard extends StatelessWidget {
     required this.subtitle,
     required this.bodyTop,
     required this.bottomPadding,
-    required this.onClose,
+    this.onClose,
     required this.child,
   });
 
@@ -135,7 +138,10 @@ class LandscapePopupCard extends StatelessWidget {
     // Keep the title clear of the close button on both sides so it stays
     // centred on the card.
     final double titleWidth = (LandscapePopupSpec.cardWidth -
-            2 * (LandscapePopupSpec.closeLeft + LandscapePopupSpec.closeSize + 12)) *
+            2 *
+                (LandscapePopupSpec.closeLeft +
+                    LandscapePopupSpec.closeSize +
+                    12)) *
         s;
 
     return Material(
@@ -198,11 +204,12 @@ class LandscapePopupCard extends StatelessWidget {
                 ],
               ),
             ),
-            Positioned(
-              left: LandscapePopupSpec.closeLeft * s,
-              top: LandscapePopupSpec.closeTop * s,
-              child: LandscapePopupClose(s: s, onTap: onClose),
-            ),
+            if (onClose != null)
+              Positioned(
+                left: LandscapePopupSpec.closeLeft * s,
+                top: LandscapePopupSpec.closeTop * s,
+                child: LandscapePopupClose(s: s, onTap: onClose!),
+              ),
           ],
         ),
       ),

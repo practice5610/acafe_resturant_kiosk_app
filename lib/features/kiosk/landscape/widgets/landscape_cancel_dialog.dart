@@ -74,7 +74,7 @@ class _LandscapeCancelDialog extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: _DialogButton(
+            child: LandscapeDialogButton(
               s: s,
               filled: false,
               label: kioskTranslate(
@@ -84,7 +84,7 @@ class _LandscapeCancelDialog extends StatelessWidget {
           ),
           SizedBox(width: _kButtonGap * s),
           Expanded(
-            child: _DialogButton(
+            child: LandscapeDialogButton(
               s: s,
               filled: true,
               label: kioskTranslate(
@@ -98,12 +98,14 @@ class _LandscapeCancelDialog extends StatelessWidget {
   }
 }
 
-class _DialogButton extends StatelessWidget {
+/// Button of a two-button landscape pop-up (B-04 and "Remove this item?").
+class LandscapeDialogButton extends StatelessWidget {
   final double s;
   final bool filled;
   final String label;
   final VoidCallback onTap;
-  const _DialogButton({
+  const LandscapeDialogButton({
+    super.key,
     required this.s,
     required this.filled,
     required this.label,
