@@ -135,7 +135,7 @@ void main() {
     expect(find.text('2'), findsOneWidget);
   });
 
-  testWidgets('tapping trash at qty 1 removes the line', (tester) async {
+  testWidgets('tapping trash at qty 1 asks, then removes the line', (tester) async {
     final cart = _line(quantity: 1);
     await tester.pumpWidget(await _harness(tester, cart: cart));
     await tester.pump();
@@ -146,8 +146,16 @@ void main() {
     expect(cartProvider.cartList, hasLength(1));
 
     await tester.tap(find.byType(SvgPicture));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(cartProvider.cartList, hasLength(1));
+    await tester.tap(find.text('KEEP ITEM'));
+    await tester.pumpAndSettle();
+    expect(cartProvider.cartList, hasLength(1));
 
+    await tester.tap(find.byType(SvgPicture));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('REMOVE'));
+    await tester.pump();
     expect(cartProvider.cartList, isEmpty);
   });
 

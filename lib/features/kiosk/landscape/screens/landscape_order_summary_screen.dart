@@ -17,12 +17,14 @@ import 'package:acafe_customer/features/kiosk/domain/kiosk_tip.dart';
 import 'package:acafe_customer/features/kiosk/domain/kiosk_translate.dart';
 import 'package:acafe_customer/features/kiosk/landscape/landscape_metrics.dart';
 import 'package:acafe_customer/features/kiosk/landscape/screens/landscape_order_success_screen.dart';
+import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_remove_item_dialog.dart';
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_tip_dialog.dart';
 import 'package:acafe_customer/features/kiosk/screens/kiosk_deal_detail_screen.dart'
     show openKioskCartLine;
 import 'package:acafe_customer/features/kiosk/screens/kiosk_order_line_card.dart'
     show KioskLinePriceRow;
 import 'package:acafe_customer/features/kiosk/landscape/widgets/landscape_order_note_dialog.dart';
+import 'package:acafe_customer/features/kiosk/widgets/kiosk_order_line_list.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_tap.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_ui.dart';
 import 'package:acafe_customer/features/kiosk/widgets/kiosk_upsell_sheet.dart';
@@ -383,12 +385,12 @@ class _OrderItemsColumn extends StatelessWidget {
                 style: loewBold.copyWith(fontSize: 34 * s, height: 1.0, color: Colors.black),
               ),
               SizedBox(height: 24 * s),
-              for (int i = 0; i < cartList.length; i++)
-                if (cartList[i] != null)
-                  Padding(
-                    padding: EdgeInsets.only(bottom: 16 * s),
-                    child: _SummaryLineCard(s: s, cart: cartList[i]!, index: i),
-                  ),
+              KioskOrderLineList(
+                cartList: cartList,
+                lineGap: 16 * s,
+                lineBuilder: (cart, index, onRemove) => _SummaryLineCard(
+                    s: s, cart: cart, index: index, onRemove: onRemove),
+              ),
             ],
           ),
         ),
@@ -430,7 +432,12 @@ class _SummaryLineCard extends StatelessWidget {
   final double s;
   final CartModel cart;
   final int index;
-  const _SummaryLineCard({required this.s, required this.cart, required this.index});
+  final ValueChanged<CartModel> onRemove;
+  const _SummaryLineCard(
+      {required this.s,
+      required this.cart,
+      required this.index,
+      required this.onRemove});
 
   @override
   Widget build(BuildContext context) {
@@ -449,7 +456,7 @@ class _SummaryLineCard extends StatelessWidget {
       if ((cart.quantity ?? 1) > 1) {
         cartProvider.onUpdateCartQuantity(index: index, product: cart.product!, isRemove: true);
       } else {
-        cartProvider.removeFromCart(index);
+        confirmLandscapeRemoveLine(context, cart, onRemove: onRemove);
       }
     }
 
