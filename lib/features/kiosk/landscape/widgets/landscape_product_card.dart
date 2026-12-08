@@ -159,7 +159,11 @@ class LandscapeProductCard extends StatelessWidget {
         Padding(
           padding: EdgeInsets.fromLTRB(14 * cs, 8 * cs, 14 * cs, 16 * cs),
           child: theme.price.block(Text(
-            PriceConverterHelper.convertPrice(product.price ?? 0),
+            PriceConverterHelper.convertPrice(
+              product.price,
+              discount: product.discount,
+              discountType: product.discountType,
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,

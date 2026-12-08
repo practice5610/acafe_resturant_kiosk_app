@@ -652,7 +652,11 @@ class _LandscapeProductColumnState extends State<_LandscapeProductColumn> {
         if (price > 0) ...[
           SizedBox(height: 12 * s),
           theme.price.block(Text(
-            PriceConverterHelper.convertPrice(price),
+            PriceConverterHelper.convertPrice(
+              price,
+              discount: product.discount,
+              discountType: product.discountType,
+            ),
             maxLines: 1,
             style: theme.price.over(
                 loewExtraBold.copyWith(

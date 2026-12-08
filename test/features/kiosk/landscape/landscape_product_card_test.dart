@@ -72,6 +72,8 @@ Product _product({
   BranchProduct? branchProduct,
   List<ProductTag>? tags,
   String image = 'matcha.webp',
+  double? discount,
+  String? discountType,
 }) =>
     Product(
       id: 1,
@@ -79,6 +81,8 @@ Product _product({
       description: 'Ceremonial matcha whisked over cold milk and ice.',
       image: image,
       price: 6.0,
+      discount: discount,
+      discountType: discountType,
       branchProduct: branchProduct,
       tags: tags,
     );
@@ -86,6 +90,22 @@ Product _product({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(_loadFonts);
+
+  // The same price as the portrait card and the cart line.
+  for (final (String? type, double? discount, String shown) in [
+    ('percent', 25.0, '€4.50'),
+    ('amount', 1.5, '€4.50'),
+    ('percent', 0.0, '€6.00'),
+    (null, null, '€6.00'),
+  ]) {
+    testWidgets('a $discount $type discount shows $shown', (tester) async {
+      await tester.pumpWidget(
+          _harness(_product(discount: discount, discountType: type)));
+      await tester.pump();
+      expect(find.text(shown), findsOneWidget);
+      expect(find.textContaining('€'), findsOneWidget);
+    });
+  }
 
   group('out of stock', () {
     testWidgets('a product with remaining stock is tappable, no badge',

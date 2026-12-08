@@ -769,7 +769,11 @@ class _SheetProductHeader extends StatelessWidget {
                 if (price > 0) ...[
                   SizedBox(height: KioskSheetSpacing.infoGap * u),
                   theme.price.block(Text(
-                      PriceConverterHelper.convertPrice(price),
+                      PriceConverterHelper.convertPrice(
+                        price,
+                        discount: product.discount,
+                        discountType: product.discountType,
+                      ),
                       maxLines: 1,
                       style: theme.price.over(KioskTextStyles.sheetPrice(u),
                           KioskCustomizeTheme.priceSize))),
